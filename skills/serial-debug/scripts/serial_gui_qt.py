@@ -566,6 +566,62 @@ def _clean_shell_preset(text):
     return name
 
 
+def _relative_luminance(color):
+    def channel(v):
+        v /= 255
+        return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+    return (.2126 * channel(color.red()) + .7152 * channel(color.green())
+            + .0722 * channel(color.blue()))
+
+
+def _contrast(la, lb):
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + .05) / (lo + .05)
+
+
+def legible_foreground(fg, bg):
+    """把 ANSI 内容色调到对其真实背景 ≥4.5:1，色相保持不变。
+
+    设备输出的 ANSI 调色板是固定的：亮黄/亮青/亮绿（#ffff00、#00ffff、
+    #00ff00…）在深底上清楚，白底上对比度只有 1.1~1.7:1，整行隐形；反过来
+    标准 8 色里的暗绿/暗红在深底上只有 ~2.5:1。这里在渲染时按当前背景
+    二分调整：太亮就压暗（浅色主题），太暗就提亮（深色主题），已经达标的
+    颜色一个字节都不动。设备用 SGR 显式设置的背景色参与对比计算。
+    """
+    lf, lb = _relative_luminance(fg), _relative_luminance(bg)
+    if _contrast(lf, lb) >= 4.5:
+        return fg
+    fg_lum_is_low = lf < lb
+    if fg_lum_is_low:
+        # 浅色底：通道等比压暗（色相/饱和度关系不变）。
+        cap = (lb + .05) / 4.5 - .05
+        lo, hi = 0.0, 1.0
+        best = fg
+        for _ in range(24):
+            mid = (lo + hi) / 2
+            probe = QColor(round(fg.red() * mid), round(fg.green() * mid),
+                           round(fg.blue() * mid))
+            if _relative_luminance(probe) <= max(cap, 0.0):
+                best, lo = probe, mid
+            else:
+                hi = mid
+        return best
+    # 深色底：向白色混合提亮。
+    floor = 4.5 * (lb + .05) - .05
+    lo, hi = 0.0, 1.0
+    best = QColor(255, 255, 255)
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        probe = QColor(round(fg.red() + (255 - fg.red()) * mid),
+                       round(fg.green() + (255 - fg.green()) * mid),
+                       round(fg.blue() + (255 - fg.blue()) * mid))
+        if _relative_luminance(probe) >= floor:
+            best, hi = probe, mid
+        else:
+            lo = mid
+    return best
+
+
 class ShellBridgeStartWorker(threading.Thread):
     """启动一个 proc:// 终端桥子进程，并等待其控制端口就绪。
 
@@ -1822,15 +1878,15 @@ class Workbench(Preview):
                     cursor.insertText(f"{record['tag']:<5}  ", fmt)
                 fmt = QTextCharFormat()
                 fg, bg, bold, dim, italic, underline, reverse, strike = style
-                fg = fg or self.c['text_primary']
-                bg = bg or self.c['canvas_background']
+                fg = QColor(fg or self.c['text_primary'])
+                bg = QColor(bg or self.c['canvas_background'])
                 if reverse:
                     fg, bg = bg, fg
-                color = QColor(fg)
+                fg = legible_foreground(fg, bg)
                 if dim:
-                    color.setAlphaF(.65)
-                fmt.setForeground(color)
-                fmt.setBackground(QColor(bg))
+                    fg.setAlphaF(.65)
+                fmt.setForeground(fg)
+                fmt.setBackground(bg)
                 fmt.setFontWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
                 fmt.setFontItalic(italic)
                 fmt.setFontUnderline(underline)

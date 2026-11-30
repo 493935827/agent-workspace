@@ -13,6 +13,7 @@
 - **唯一事实源**：`scripts/qt-preview-tokens.json`。代码与 QSS 只允许使用语义别名（`text_primary`、`brand_background_subtle`…），禁止组件内写裸 hex。
 - **深色优先**：首次启动默认深色；用户选择持久化到 `serial_qt_settings.json` 的 `dark` 字段，之后以用户选择为准。
 - **对比度红线**：正文级文本对背景 ≥ 4.5:1（WCAG AA）；禁用文本为豁免项，保底 ≥ 2.5:1。守卫测试 `tests/test_ui_tokens.py` 逐对校验，token 改动必须先过它。
+- **内容色保底（2026-11-30）**：设备 ANSI 调色板（`AnsiLogParser.COLORS`）是固定表，不随主题换肤——亮黄/亮青/亮绿在浅色白底上仅 1.1~1.7:1（隐形），标准 8 色的暗绿/暗红在深底上也只有 ~2.5:1。渲染时（`append_record` → `legible_foreground`）按**实际背景**（含设备 SGR 显式背景与 reverse 交换）把内容色调到 ≥ 4.5:1：浅底太亮就等比压暗、深底太暗就向白提亮，色相保持、已达标颜色不动；主题切换经 `rebuild_view` 自动重算。守卫测试 `tests/test_ui_ansi_legibility.py`。token 红线只约束**界面色**；内容色走这条独立保底。
 - 品牌色：浅色 `brand_background`/`brand_foreground` = Fluent `#0f6cbd`（白字 5.38:1）；深色 `brand_background` = VS Code `#0078d4`（白字 4.53:1），深色 `danger_foreground` = `#f85149`（4.74:1），深色 `warning_foreground` = `#cca700`（7.13:1）。
 - 深色层级约定（VS Code 同款）：侧栏/标签栏/状态栏 `#181818` 比日志画布 `#1F1F1F` 更暗；输入类控件 `#313131` 明显浮起；分隔线 `#2B2B2B` 极克制；文本选区 `#264F78` + `#CCCCCC`（编辑器选区，不是按钮蓝）；菜单选中 = 实心 `#0078d4` + 白字。
 - 状态语义四色（info/success/warning/danger）各含 background / background_strong / foreground / border 四件套；**状态永远不许只用颜色表达**，必须配文字或图标（如会话状态 = 彩点 + 文字 + 图标三重编码）。
