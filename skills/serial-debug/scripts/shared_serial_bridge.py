@@ -20,6 +20,120 @@ from serial_baud_scan import DEFAULT_BAUDS
 LINE_ENDINGS = {"cr": "\r", "lf": "\n", "crlf": "\r\n"}
 BACKSPACES = {"bs": "\x08", "del": "\x7f"}
 
+ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+_STD_OUTPUT_HANDLE = -11
+
+# t14 F1: bounded size-sync retries — after a failed push the 0.25s console
+# re-check backs off instead of hammering the control port, and gives up on
+# that size after SIZE_SYNC_MAX_FAILURES consecutive failures (re-attempted
+# when the size changes again; every (re)connect starts a fresh cycle).
+SIZE_SYNC_BACKOFF_SECONDS = 5.0
+SIZE_SYNC_MAX_FAILURES = 3
+
+
+def _kernel32_console():
+    """kernel32 binding for console calls; None wherever unavailable."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    return ctypes.windll.kernel32
+
+
+def enable_console_vt():
+    """Enable VT processing on this process's stdout; return the saved mode.
+
+    Returns None when anything is unavailable (non-Windows, no console,
+    redirected output, old system): the caller degrades to raw-byte output
+    and keeps running (contract §2.1). Input mode is never touched.
+    """
+    kernel32 = _kernel32_console()
+    if kernel32 is None:
+        return None
+    import ctypes
+    from ctypes import wintypes
+    handle = kernel32.GetStdHandle(_STD_OUTPUT_HANDLE)
+    if not handle or handle == -1:
+        return None
+    mode = wintypes.DWORD()
+    if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+        return None
+    if not kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING):
+        return None
+    return mode.value
+
+
+def restore_console_vt(saved_mode):
+    """Restore the console mode saved by enable_console_vt (best effort)."""
+    if saved_mode is None:
+        return
+    kernel32 = _kernel32_console()
+    if kernel32 is None:
+        return
+    handle = kernel32.GetStdHandle(_STD_OUTPUT_HANDLE)
+    if not handle or handle == -1:
+        return
+    kernel32.SetConsoleMode(handle, saved_mode)
+
+
+def console_size():
+    """(cols, rows) of the console WINDOW (srWindow), or None when unknown.
+
+    The window rectangle is what the user sees; the screen buffer (dwSize) is
+    usually far taller and must not be reported as the pty size (§2.2).
+    """
+    kernel32 = _kernel32_console()
+    if kernel32 is None:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class _COORD(ctypes.Structure):
+        _fields_ = [("X", wintypes.SHORT), ("Y", wintypes.SHORT)]
+
+    class _SMALL_RECT(ctypes.Structure):
+        _fields_ = [(name, wintypes.SHORT)
+                    for name in ("Left", "Top", "Right", "Bottom")]
+
+    class _SCREEN_BUFFER_INFO(ctypes.Structure):
+        _fields_ = [("dwSize", _COORD), ("dwCursorPosition", _COORD),
+                    ("wAttributes", wintypes.WORD), ("srWindow", _SMALL_RECT),
+                    ("dwMaximumWindowSize", _COORD)]
+
+    handle = kernel32.GetStdHandle(_STD_OUTPUT_HANDLE)
+    if not handle or handle == -1:
+        return None
+    info = _SCREEN_BUFFER_INFO()
+    if not kernel32.GetConsoleScreenBufferInfo(handle, ctypes.byref(info)):
+        return None
+    cols = info.srWindow.Right - info.srWindow.Left + 1
+    rows = info.srWindow.Bottom - info.srWindow.Top + 1
+    if cols <= 0 or rows <= 0:
+        return None
+    return (cols, rows)
+
+
+def translate_windows_key(first_char, get_char=None, line_ending="cr",
+                          encoding="utf-8", backspace_mode="bs"):
+    """Translate one msvcrt keypress to the bytes sent to the bridge.
+
+    Promoted to module level (behavior identical to the former closure, §2.6)
+    so the key contract is unit-testable: CR honors --line-ending, \b and DEL
+    honor --backspace-mode, 0x00/0xE0 prefixes map to arrow/edit sequences.
+    """
+    if first_char == "\r":
+        return LINE_ENDINGS[line_ending].encode(encoding)
+    if first_char == "\t":
+        return b"\t"
+    if first_char in ("\b", "\x7f"):
+        return BACKSPACES[backspace_mode].encode(encoding)
+    if first_char in ("\x00", "\xe0"):
+        second = get_char() if get_char is not None else ""
+        return {
+            "H": b"\x1b[A", "P": b"\x1b[B", "K": b"\x1b[D", "M": b"\x1b[C",
+            "G": b"\x1b[H", "O": b"\x1b[F", "S": b"\x1b[3~",
+        }.get(second, b"")
+    return first_char.encode(encoding)
+
 
 def close_socket(sock):
     if sock is None:
@@ -203,6 +317,35 @@ def run_connect(args):
     socket_lock = threading.Lock()
     socket_state = {"socket": None}
     connected_once = False
+    # Control port for terminal.resize short connections (§2.4: --control,
+    # default raw TCP + 1). The parser resolves the default; this fallback
+    # covers parse_known_args callers and old test namespaces.
+    control = getattr(args, "control", None) or (args.tcp + 1)
+    size_lock = threading.Lock()
+    size_state = {"last": None, "hinted": False, "inflight": False,
+                  "fails": 0, "failed_size": None, "next_try": 0.0}
+    # Plan B arbitration (contract §9): the backspace byte is picked per
+    # endpoint because ConPTY input translation turns a raw \x08 into
+    # Ctrl+Backspace (kill-word). Explicit bs/del modes skip the probe; auto
+    # resolves once per (re)connect and falls back to the legacy \x08.
+    requested_backspace = getattr(args, "backspace_mode", "bs") or "bs"
+    backspace_state = {
+        "mode": "bs" if requested_backspace == "auto" else requested_backspace,
+        "hinted": False,
+    }
+
+    # A ConPTY child echoes itself as VT differential frames; without VT
+    # processing the local console shows escape bytes as garbage and redraw
+    # frames pile up as repeated text. Enable once, restore on exit (§2.1);
+    # anything unavailable degrades to the old raw-byte behavior.
+    saved_mode = None
+    try:
+        saved_mode = enable_console_vt()
+    except OSError:
+        saved_mode = None
+    if saved_mode is None and os.name == "nt":
+        print("[串口桥] 本控制台不支持 VT（Virtual Terminal）处理，输出按原始字节显示",
+              flush=True)
 
     def get_socket():
         with socket_lock:
@@ -229,20 +372,123 @@ def run_connect(args):
             drop_socket(current)
             print("\n[串口桥] 连接丢失，正在重新连接", flush=True)
 
-    def translate_windows_key(first_char, get_char):
-        if first_char == "\r":
-            return LINE_ENDINGS[args.line_ending].encode(args.encoding)
-        if first_char == "\t":
-            return b"\t"
-        if first_char in ("\b", "\x7f"):
-            return BACKSPACES[args.backspace_mode].encode(args.encoding)
-        if first_char in ("\x00", "\xe0"):
-            second = get_char()
-            return {
-                "H": b"\x1b[A", "P": b"\x1b[B", "K": b"\x1b[D", "M": b"\x1b[C",
-                "G": b"\x1b[H", "O": b"\x1b[F", "S": b"\x1b[3~",
-            }.get(second, b"")
-        return first_char.encode(args.encoding)
+    def push_console_size(size):
+        """One short control connection: terminal.resize {cols, rows}."""
+        from serial_service_client import Client, RemoteError
+
+        # Catch-all on purpose: this runs in a best-effort daemon thread, and
+        # any escape would print a traceback that pollutes the terminal.
+        try:
+            client = Client(args.host, control, timeout=5)
+        except Exception:
+            return "unreachable"
+        try:
+            client.call("terminal.resize", cols=size[0], rows=size[1])
+            return "ok"
+        except RemoteError as exc:
+            return "busy" if exc.code == "busy" else "rejected"
+        except Exception:
+            return "unreachable"
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+    def note_sync_failure():
+        with size_lock:
+            hinted = size_state["hinted"]
+            size_state["hinted"] = True
+        if not hinted:
+            print(f"[串口桥] 控制台尺寸同步失败（控制端口 {args.host}:{control}），"
+                  "已跳过；其余功能不受影响", flush=True)
+
+    def resolve_backspace_mode():
+        """Pick the backspace byte from the endpoint kind (contract §9).
+
+        One short status query per (re)connect: process (ConPTY) endpoints
+        get DEL (\\x7f) because their line editors treat a raw \\x08 as
+        Ctrl+Backspace (kill-word); anything else, unknown, or a failed query
+        keeps the legacy \\x08 and prints a single hint — never a retry storm.
+        """
+        if requested_backspace != "auto":
+            return
+        from serial_service_client import Client
+
+        kind = None
+        try:
+            client = Client(args.host, control, timeout=5)
+            try:
+                kind = client.call("status").get("endpoint_kind")
+            finally:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+        except Exception:
+            kind = None
+        if kind == "process":
+            backspace_state["mode"] = "del"
+            return
+        backspace_state["mode"] = "bs"
+        if kind is None and not backspace_state["hinted"]:
+            backspace_state["hinted"] = True
+            print("[串口桥] 无法查询端点类型，退格键按默认 \\x08 发送", flush=True)
+
+    def sync_console_size(attempts=1, retry_wait=1.0, reset=False):
+        """Measure this console and push its size to the pty when it changed.
+
+        Reader and keyboard threads share the last-reported state, so only a
+        changed size is sent (last-writer-wins on the bridge, §2.3). A
+        measurement failure skips the sync entirely (§2.2); a push failure
+        retries up to `attempts` times 1s apart and prints one hint (§2.4).
+        Bounded retries (t14 F1): after a failure the 0.25s re-check backs
+        off for SIZE_SYNC_BACKOFF_SECONDS, and a size is abandoned after
+        SIZE_SYNC_MAX_FAILURES consecutive failures — until it changes again
+        or a (re)connect resets the cycle, so recovery still syncs.
+        """
+        if not control:
+            return
+        size = console_size()
+        if size is None:
+            return
+        with size_lock:
+            if reset:
+                size_state["fails"] = 0
+                size_state["failed_size"] = None
+                size_state["next_try"] = 0.0
+            if size == size_state["last"] or size_state["inflight"]:
+                return
+            if (size_state["fails"] >= SIZE_SYNC_MAX_FAILURES
+                    and size_state["failed_size"] == size):
+                return  # abandoned after repeated failures (t14 F1)
+            if time.monotonic() < size_state["next_try"]:
+                return  # backoff between attempts (t14 F1)
+            if size_state["failed_size"] != size:
+                size_state["fails"] = 0
+            size_state["inflight"] = True
+        try:
+            outcome = "rejected"
+            for attempt in range(max(1, attempts)):
+                outcome = push_console_size(size)
+                if outcome == "ok":
+                    with size_lock:
+                        size_state["last"] = size
+                        size_state["fails"] = 0
+                        size_state["failed_size"] = None
+                        size_state["next_try"] = 0.0
+                    return
+                if outcome != "busy" or attempt >= attempts - 1:
+                    break
+                stop.wait(retry_wait)
+            with size_lock:
+                size_state["fails"] += 1
+                size_state["failed_size"] = size
+                size_state["next_try"] = time.monotonic() + SIZE_SYNC_BACKOFF_SECONDS
+            note_sync_failure()
+        finally:
+            with size_lock:
+                size_state["inflight"] = False
 
     def reader():
         nonlocal connected_once
@@ -259,6 +505,19 @@ def run_connect(args):
                 state = "已重新连接" if connected_once else "已连接"
                 connected_once = True
                 print(f"{state} {args.host}:{args.tcp}; Ctrl+C exits", flush=True)
+                # Plan B (§9) backspace probe and pty size sync both run
+                # off-thread: a slow or blackholed control port (Windows
+                # excluded port ranges drop instead of refusing) must never
+                # stall the reader's reconnect loop.
+                threading.Thread(target=resolve_backspace_mode, daemon=True,
+                                 name="connect-backspace-probe").start()
+                # Every (re)connect re-anchors the pty to this console so a
+                # restarted bridge's default 120x30 pty cannot drift from the
+                # window (§2.3①); retries run in a daemon thread and never
+                # stall the reader.
+                threading.Thread(target=sync_console_size,
+                                 kwargs=dict(attempts=3, reset=True), daemon=True,
+                                 name="connect-size-sync").start()
             try:
                 data = current.recv(4096)
             except socket.timeout:
@@ -279,12 +538,21 @@ def run_connect(args):
         if os.name == "nt":
             import msvcrt
 
+            next_size_check = time.monotonic() + 0.25
             while True:
+                if time.monotonic() >= next_size_check:
+                    next_size_check = time.monotonic() + 0.25
+                    # Window resized: report once per change (§2.3②).
+                    sync_console_size()
                 if msvcrt.kbhit():
                     char = msvcrt.getwch()
                     if char == "\x03":
                         break
-                    send_bytes(translate_windows_key(char, msvcrt.getwch))
+                    send_bytes(translate_windows_key(
+                        char, msvcrt.getwch,
+                        line_ending=getattr(args, "line_ending", "cr"),
+                        encoding=getattr(args, "encoding", "utf-8"),
+                        backspace_mode=backspace_state["mode"]))
                 time.sleep(0.01)
         else:
             while True:
@@ -294,7 +562,8 @@ def run_connect(args):
                 data = os.read(sys.stdin.fileno(), 1024)
                 if not data or b"\x03" in data:
                     break
-                data = data.replace(b"\x7f", BACKSPACES[args.backspace_mode].encode())
+                data = data.replace(b"\x7f",
+                                    BACKSPACES[backspace_state["mode"]].encode())
                 if args.line_ending != "lf":
                     data = data.replace(b"\n", LINE_ENDINGS[args.line_ending].encode())
                 send_bytes(data)
@@ -303,6 +572,8 @@ def run_connect(args):
     finally:
         stop.set()
         close_socket(get_socket())
+        if saved_mode is not None:
+            restore_console_vt(saved_mode)
         print("\n已退出串口终端")
 
 
@@ -384,8 +655,20 @@ def expect_pattern(value):
     return value
 
 
+class BridgeArgumentParser(argparse.ArgumentParser):
+    """connect 的 --control 默认值引用同命令的 --tcp（argparse 默认值做不到），
+    与 bridge 的控制端口约定一致（raw TCP + 1，§2.4）。"""
+
+    def parse_args(self, args=None, namespace=None):
+        namespace = super().parse_args(args, namespace)
+        if (getattr(namespace, "control", None) is None
+                and getattr(namespace, "func", None) is run_connect):
+            namespace.control = namespace.tcp + 1
+        return namespace
+
+
 def build_parser():
-    parser = argparse.ArgumentParser(description="共享串口桥")
+    parser = BridgeArgumentParser(description="共享串口桥")
     commands = parser.add_subparsers(dest="command", required=True)
 
     bridge = commands.add_parser("bridge", help="独占串口并提供本机 TCP 共享端点")
@@ -434,9 +717,14 @@ def build_parser():
     connect = commands.add_parser("connect", help="打开交互串口终端")
     connect.add_argument("--host", default="127.0.0.1")
     connect.add_argument("--tcp", type=int, default=8888)
+    connect.add_argument("--control", type=int, default=None,
+                         help="控制端口（终端尺寸同步用；默认 raw TCP + 1）")
     connect.add_argument("--encoding", default="utf-8")
     connect.add_argument("--line-ending", choices=LINE_ENDINGS, default="cr")
-    connect.add_argument("--backspace-mode", choices=BACKSPACES, default="bs")
+    connect.add_argument("--backspace-mode", choices=("bs", "del", "auto"),
+                         default="auto",
+                         help="退格键字节：bs=\\x08（串口设备惯例）、del=\\x7f、"
+                              "auto=按端点自动（进程终端 del，其余/未知/查询失败 bs；默认）")
     connect.set_defaults(func=run_connect)
 
     send = commands.add_parser("send", help="通过串口桥发送一条命令")

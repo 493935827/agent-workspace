@@ -50,6 +50,7 @@ ConPTY mode (the default on Windows 10 1809+ when a backend is available):
 - VT sequences appear in the stream and in the session log; they are normal ConPTY output. Terminals render them natively and the Qt workbench parses them.
 - Console size defaults to 120×30; override with `--proc-cols/--proc-rows`.
 - The bridge prefers the bundled `scripts/conpty/conpty.dll` + `OpenConsole.exe` console host (pinned, mirrors pywinpty) and falls back to the in-box `kernel32.CreatePseudoConsole`; both are verified. The startup line prints the chosen backend.
+- **Live size sync.** Any client may call `terminal.resize` on the control port with `{"cols": <int>, "rows": <int>}` — no lease required, the last caller wins. The `connect` client does this automatically (see Human Terminal). `status` reports the current size as `pty_cols` / `pty_rows` (`null` for non-ConPTY endpoints) and a `state` event follows every change. Errors: `invalid_input` (non-integer or outside 1..9999), `unsupported` (COM / loop:// / pipe-mode endpoints), `disconnected` (child exited), `device_error` (console resize failed). Resizability is duck-typed: the service treats a device as resizable when `hasattr(device, 'resize')`, the same convention as the `echo_hook` / `apply_settings` optional hooks, so any endpoint type that grows a `resize(cols, rows)` method is picked up without protocol changes.
 
 Mode selection with `--proc-conpty`:
 
@@ -98,6 +99,7 @@ A control-port `status` call reports the data plane, not just the control plane:
 
 - `rx_bytes_total` / `tx_bytes_total`: bytes actually forwarded in each direction. A frozen `rx_bytes_total` while the device demonstrably transmits means the bridge read path is dead — do not trust `connected:true` alone.
 - `last_rx_timestamp`: epoch seconds of the last forwarded RX byte (`null` until the first byte arrives).
+- `pty_cols` / `pty_rows`: current ConPTY pseudo-console size (`null` for other endpoints); `terminal.resize` updates them and emits a `state` event.
 - `error`: serial/device errors and worker-thread deaths. A reader thread that dies or wedges sets `error` immediately and the bridge then stops itself loudly within a few seconds — it never lingers as a healthy-looking half-dead shell. Restart the bridge to recover.
 - Log files open with a `=== bridge session start <timestamp> pid=<pid> ===` line, so bytes left in the file from an earlier session can never masquerade as new output.
 
@@ -112,6 +114,8 @@ python scripts/shared_serial_bridge.py connect --tcp 8888
 The human can watch live output and type commands here.
 By default, pressing Enter sends `CR` only. This matches many embedded shells better than `CRLF`.
 If the bridge restarts or drops the connection, leave this client open. It prints a short status message and reconnects without a Python traceback.
+
+On Windows the client enables VT processing on its own stdout (original console mode restored on exit) so ConPTY differential frames render correctly, and it keeps the pty sized to the real console: the measured window size (`srWindow`) is pushed once per (re)connect and again whenever the window is resized, via a short `terminal.resize` call on the control port (`--control`, default raw TCP + 1). If the console lacks VT support or the control port is unreachable, the client prints one notice and keeps working as a raw passthrough terminal.
 
 ## Agent Command
 

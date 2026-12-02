@@ -541,6 +541,10 @@ class ConPtyTerminal:
             raise SpecError(f'不是 proc:// 端点：{spec!r}')
         self.spec = spec
         self.baud = baud
+        # Current pty size, mirrored for status (contract §1.8) and updated
+        # by resize() on success.
+        self.cols = cols
+        self.rows = rows
         self.echo_hook = None
         self.exit_code = None
         argv, env, init, cwd = resolve_spec(spec, proc_args, proc_cwd, interactive=True)
@@ -819,12 +823,14 @@ class ConPtyTerminal:
         return len(data)
 
     def resize(self, cols, rows):
-        """Best-effort pseudo console resize (no control-plane wiring yet)."""
+        """Best-effort pseudo console resize; tracks cols/rows on success."""
         hpc = self._hpc
         if hpc is None:
             return False
-        return self._api['resize'](
-            hpc, self._api['COORD'](int(cols), int(rows))) == 0
+        if self._api['resize'](hpc, self._api['COORD'](int(cols), int(rows))) == 0:
+            self.cols, self.rows = int(cols), int(rows)
+            return True
+        return False
 
     # ---- settings/close, pyserial-shaped ----------------------------------
 

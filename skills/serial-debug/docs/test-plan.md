@@ -34,6 +34,7 @@
 | --- | --- | --- | --- |
 | L0 | 无硬件：fake serial、loop://、offscreen Qt | 每次代码改动 | 自动（pytest 全套，约 62 秒） |
 | L1 | 无硬件：loop:// 端到端生命周期 | 每次影响服务/桥/客户端的改动 | 自动（套件内含）+ 可选冒烟脚本 |
+| L1-C | 无硬件：真实 Windows 控制台（ConPTY 桥 + connect 子进程 + Win32 按键注入/读屏；pytest marker `console`） | connect/ConPTY/控制台镜像改动 | 自动（`tests/test_connect_console.py`；Windows 默认含，非 Windows skip） |
 | L2 | 无硬件：offscreen GUI 行为回归 | 每次影响 GUI 的改动 | 自动（套件内含） |
 | L3 | 实机：COM6 RRAM_TEST 输出板 | 实机相关改动、发版前 | 手动清单（第 6 节） |
 | L4 | 环境矩阵：PS 5.1 / uv shim / py3.10 离线 venv | 打包或安装链路改动后 | 手动 + 半自动 |
@@ -103,6 +104,8 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | E2 | 陈旧客户端清理 | P1 | 死连接被清理；interactive `connect` 断线自动重连且无 traceback；断连期间键入丢弃并提示重输 | 自动 |
 | E3 | send 断线退出码 | P0 | 桥在响应空闲前断开时 `send` 非零退出，输出按"结果未知"处理 | 自动 |
 | E4 | 日志落盘 | P2 | `logs/` 收到原始数据；`.runtime/` 保留启动诊断；loop 日志命名正确 | 自动 |
+| E5 | connect VT 镜像/尺寸同步 | P0 | connect 在 Windows 控制台启用 stdout VT（退出恢复原模式；失败降级）；srWindow 实测尺寸在每次建连与变化时经 `terminal.resize` 上报（多端 last-writer-wins）；测量失败/控制口不可达降级跳过 | 自动（RunConnectContractTests）+ 真实控制台（L1-C S3） |
+| E6 | 退格单删 | P0 | 真实控制台（ConPTY+PSReadLine）一次退格恰删一个字符；connect `--backspace-mode auto`（默认）按端点选退格字节：proc:// 发 `\x7f`、串口保持 `\x08`（契约 §9）；实机核对口径：proc:// 下 `\x7f` 恰删一字符（单删），`\x08` 被输入侧译为 Ctrl+Backspace 删词，不得用 `\x08` 核对 proc:// 退格 | 真实控制台（L1-C S2）+ 手动（L3-8） |
 
 ### F. 波特率检测（serial_baud_scan / autobaud / 乱码监视）
 
@@ -138,6 +141,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | H6 | 错误呈现 | P1 | 发送失败、会话错误在状态栏/Tab 可见，不弹崩溃对话框；行内校验生效 | 自动 |
 | H7 | 风格与可访问性 | P2 | Fluent 2 token 对比度 AA 达标；深色默认；风格回归测试通过 | 自动（test_ui_style/test_ui_tokens） |
 | H8 | 打开并识别日志文件 | P1 | 文件菜单 Ctrl+O /「更多」/ 设置页入口；行首时间戳四类形态识别、无日期按文件日期补齐；UTF-8/UTF-16(BOM)/GBK 编码探测；无时间戳行并入前条、纯文本逐行成条；超缓冲截断与 SYS 摘要；导入不写入持续日志文件；文件缺失/为空写 ERROR | 自动（test_ui_open_log） |
+| H9 | GUI proc:// 差分流处理 | P0 | ConPTY 定位/整行重绘流进日志视图：解析器定位标记（positioning_seen）+ 擦除守卫（不误擦历史记录）；proc:// 会话连接后显示交互终端引导文案；「打开交互终端」对服务会话透传 `--control`；COM 回显流（无定位序列）擦除行为不回归 | 自动（test_ui_conpty_render + test_ui_shell_bridge） |
 
 ### I. Windows 控制器（serial_console.ps1 / .cmd / 配置）
 
@@ -173,6 +177,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | L2 | `windows/README.md` 的配置键（AutoBaudMonitor/Probe/Seconds/Rounds、BaudCandidates 等）与 `serial_config.psd1`、脚本读取逻辑一致 | P1 |
 | L3 | `SKILL.md` 工作流命令可直接复制执行（含 loop:// 冒烟） | P1 |
 | L4 | `references/hardware-safety.md` 与实际控制线行为一致（默认不动 DTR/RTS） | P1 |
+| L5 | `references/shared-bridge.md` 的 terminal.resize 协议（请求字段/错误码 unsupported·invalid_input·device_error）、status pty_cols/pty_rows、connect VT/尺寸同步与 `--control` 说明与实现一致；SKILL.md 工作流命令核对 | P1 |
 
 ## 5. 执行节奏与准入准出
 
@@ -192,6 +197,8 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 - [ ] L3-5 Agent 接管：`agent.acquire` 后人工点「终止 Agent 并接管」→ 排队取消、旧凭证失效、人工恢复控制。
 - [ ] L3-6 拔插恢复：运行中拔掉 USB → 终端提示、无崩溃 → 重插 → 桥自动重开并恢复输出；期间 agent `send` 得到非零退出并按未知处理。
 - [ ] L3-7 控制线与复位：连接/断开/检测各一次，观察板子无意外复位（J1）。
+- [ ] L3-8 真交互终端验收：GUI/ps1 起 proc:// ConPTY 桥 → 「打开交互终端」真实控制台——一键单次回显、一次退格恰删一字符、行编辑（←/→/Home/End）、中文输入、Ctrl+C 中断长命令、拖动改变窗口尺寸后 pty 跟随重同步（terminal.resize）。
+- [ ] L3-9 GUI 起桥 → 交互终端 → ps1 互停：GUI「停止终端桥」能停 ps1 菜单 11 起的桥，ps1 菜单 11 能停 GUI 起的桥（pid 文件共用）。
 
 ## 7. 缺陷记录与回归
 

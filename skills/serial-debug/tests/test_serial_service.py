@@ -746,6 +746,32 @@ class FakeProc:
         self.closed = True
 
 
+class FakeConPty(FakeProc):
+    """ConPTY 端点替身：echo_tx=False、resize 记录并生效（批次契约 §1.4/§1.5/§1.8）。
+
+    按契约 §1.4 的 duck-type 判定先例（hasattr echo_hook/apply_settings）暴露
+    resize/cols/rows/proc_mode；resize 返回 False 模拟 hpc 缺失或 HRESULT≠0
+    （契约 §1.5 的 device_error 路径）。fail_resize 时不更新 cols/rows。
+    """
+
+    echo_tx = False
+    proc_mode = 'conpty'
+
+    def __init__(self, cols=120, rows=30, fail_resize=False):
+        super().__init__()
+        self.cols = cols
+        self.rows = rows
+        self.fail_resize = fail_resize
+        self.resizes = []
+
+    def resize(self, cols, rows):
+        self.resizes.append((cols, rows))
+        if self.fail_resize:
+            return False
+        self.cols, self.rows = cols, rows
+        return True
+
+
 class ProcessEndpointTests(unittest.TestCase):
     def setUp(self):
         self.devices = []
@@ -774,10 +800,11 @@ class ProcessEndpointTests(unittest.TestCase):
             time.sleep(.01)
         return raw
 
-    def wait_disconnected(self):
+    def wait_disconnected(self, client=None):
+        client = client or self.client
         deadline = time.monotonic() + 3
         while time.monotonic() < deadline:
-            if not self.client.call('status')['connected']:
+            if not client.call('status')['connected']:
                 return
             time.sleep(.02)
         self.fail('service still reports connected after process exit')
@@ -827,6 +854,135 @@ class ProcessEndpointTests(unittest.TestCase):
         with self.assertRaises(RemoteError) as ctx:
             self.client.call('serial.autobaud', mode='passive')
         self.assertEqual(ctx.exception.code, 'unsupported')
+
+    # ---- terminal.resize（批次契约 §1，T2/t11 实现合入前为红） ----------------
+
+    def make_service(self, device, port='proc://fake'):
+        """绑定指定替身设备的本地服务（不改动类级 setUp 的 FakeProc 服务）。"""
+        service = SerialService(port=port, tcp=0, control=0,
+                                serial_factory=lambda *_: device).start()
+        self.addCleanup(service.close)
+        deadline = time.monotonic() + 3
+        while service.device is None and time.monotonic() < deadline:
+            time.sleep(.01)
+        client = Client(port=service.control_port)
+        self.addCleanup(client.close)
+        return service, client
+
+    def test_terminal_resize_applies_and_reports_pty_size(self):
+        # 契约 §1.5/§1.6：锁内转发 device.resize；成功返回 status（含
+        # pty_cols/pty_rows）并 _emit('state')。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        client.subscribe()
+        status = client.call('terminal.resize', cols=100, rows=25)
+        self.assertEqual([(100, 25)], device.resizes)
+        self.assertEqual((100, 25), (device.cols, device.rows))
+        self.assertEqual(100, status['pty_cols'])
+        self.assertEqual(25, status['pty_rows'])
+        self.assertEqual((100, 25),
+                         (client.call('status')['pty_cols'],
+                          client.call('status')['pty_rows']))
+        event = None
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            event = client.next_event(timeout=1)
+            # 订阅握手会先投递一条订阅时刻的 state 快照（PTY 120x30）；
+            # resize 成功的 state 事件必须携带新尺寸（契约 §1.6）。
+            if (event and event.get('event') == 'state'
+                    and event['state'].get('pty_cols') == 100
+                    and event['state'].get('pty_rows') == 25):
+                break
+            event = None
+        self.assertIsNotNone(event, 'resize 成功后未广播携带新尺寸的 state 事件（契约 §1.6）')
+        self.assertEqual(100, event['state']['pty_cols'])
+
+    def test_terminal_resize_validates_cols_and_rows(self):
+        # 契约 §1.3：cols/rows 必须为 int（bool 拒绝）且 1..9999；缺失/类型错/
+        # 越界 → invalid_input，且不触碰设备。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        bad_params = [dict(cols=0, rows=25), dict(cols=100, rows=0),
+                      dict(cols=10000, rows=25), dict(cols=100, rows=10000),
+                      dict(cols=True, rows=25), dict(cols=100, rows=True),
+                      dict(cols=100.5, rows=25), dict(cols='100', rows=25),
+                      dict(cols=100), dict(rows=25), dict()]
+        for params in bad_params:
+            with self.subTest(params=params):
+                with self.assertRaises(RemoteError) as ctx:
+                    client.call('terminal.resize', **params)
+                self.assertEqual('invalid_input', ctx.exception.code,
+                                 f"params={params!r} 应为 invalid_input")
+        self.assertEqual([], device.resizes)
+
+    def test_terminal_resize_unsupported_without_resize_capability(self):
+        # 契约 §1.4：管道模式 ProcessTerminal（无 resize）→ unsupported。
+        service, client = self.make_service(FakeProc())
+        with self.assertRaises(RemoteError) as ctx:
+            client.call('terminal.resize', cols=100, rows=25)
+        self.assertEqual('unsupported', ctx.exception.code)
+
+    def test_terminal_resize_unsupported_for_serial_endpoint(self):
+        # 契约 §1.4：COM 等串口端点 → unsupported（消息风格随 serial.baud 先例）。
+        service, client = self.make_service(FakeSerial(), port='FAKE')
+        with self.assertRaises(RemoteError) as ctx:
+            client.call('terminal.resize', cols=100, rows=25)
+        self.assertEqual('unsupported', ctx.exception.code)
+
+    def test_terminal_resize_allowed_while_agent_owns_lease(self):
+        # 契约 §1.2：terminal.resize 位于 occupied 守卫之前——无 token 客户端在
+        # agent 持租期间仍可调整 pty 尺寸，租约语义本身不受影响。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        client.call('agent.acquire')
+        status = client.call('terminal.resize', cols=90, rows=24)
+        self.assertEqual([(90, 24)], device.resizes)
+        self.assertEqual(90, status['pty_cols'])
+        with self.assertRaises(RemoteError) as ctx:
+            client.call('send', data='bad')
+        self.assertEqual('occupied', ctx.exception.code)
+
+    def test_terminal_resize_busy_during_transition(self):
+        # 契约 §1.2：resize 位于 busy 守卫之后——transition 期间返回 busy。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        service.transition = 'serial.open'
+        try:
+            with self.assertRaises(RemoteError) as ctx:
+                client.call('terminal.resize', cols=100, rows=25)
+            self.assertEqual('busy', ctx.exception.code)
+        finally:
+            service.transition = None
+
+    def test_terminal_resize_disconnected_when_device_released(self):
+        # 契约 §1.4：device 为 None → disconnected（先例 send :373-375）。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        device.eof = True
+        self.wait_disconnected(client)
+        with self.assertRaises(RemoteError) as ctx:
+            client.call('terminal.resize', cols=100, rows=25)
+        self.assertEqual('disconnected', ctx.exception.code)
+
+    def test_terminal_resize_device_error_when_console_resize_fails(self):
+        # 契约 §1.5：device.resize 返回 False（hpc None / HRESULT≠0）→
+        # device_error，且不更新 pty 尺寸。
+        device = FakeConPty(fail_resize=True)
+        service, client = self.make_service(device)
+        with self.assertRaises(RemoteError) as ctx:
+            client.call('terminal.resize', cols=100, rows=25)
+        self.assertEqual('device_error', ctx.exception.code)
+        self.assertEqual([(100, 25)], device.resizes)
+        self.assertEqual((120, 30), (device.cols, device.rows))
+
+    def test_terminal_resize_last_writer_wins(self):
+        # 契约 §1.7：任意客户端连续调用，最后一次生效。
+        device = FakeConPty()
+        service, client = self.make_service(device)
+        client.call('terminal.resize', cols=80, rows=24)
+        status = client.call('terminal.resize', cols=132, rows=43)
+        self.assertEqual([(80, 24), (132, 43)], device.resizes)
+        self.assertEqual((132, 43), (status['pty_cols'], status['pty_rows']))
 
 
 if __name__ == '__main__':

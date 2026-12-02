@@ -249,6 +249,38 @@ class ConPtyTerminalTests(unittest.TestCase):
         self.assertIsNone(error, repr(data))
         self.assertTrue(terminal.resize(100, 25))
 
+    def test_cols_rows_track_spawn_and_resize(self):
+        # 契约 §1.8：__init__ 存储 cols/rows（初值=spawn 值）；resize 成功后更新。
+        terminal = self.make_terminal(cols=90, rows=24)
+        self.assertEqual((90, 24), (terminal.cols, terminal.rows))
+        data, error = read_until(terminal, b'>', timeout=10)
+        self.assertIsNone(error, repr(data))
+        self.assertTrue(terminal.resize(120, 30))
+        self.assertEqual((120, 30), (terminal.cols, terminal.rows))
+
+    def test_conpty_differential_stream_passes_through_untouched(self):
+        # 契约 §5.2：echo_tx=False——回显完全来自子进程，适配层不注入本地回显、
+        # 不剥除 VT 控制序列；ConPTY 差分帧（光标定位/整行重绘）原样到达 read()。
+        self.assertFalse(ConPtyTerminal.echo_tx)
+        terminal = self.make_terminal()
+        data, error = read_until(terminal, b'>', timeout=10)
+        self.assertIsNone(error, repr(data))
+        # ConPTY 输出天生是 VT 差分帧流：任何适配层剥除都会破坏 GUI/控制台镜像。
+        self.assertIn(b'\x1b[', data, 'VT 序列被剥除：差分直通被破坏（契约 §5.2）')
+        terminal.write(b'zq')
+        data, error = read_until(terminal, b'zq', timeout=10)
+        self.assertIsNone(error, f'子进程未回显键入: {data!r}')
+        seen = []
+        terminal.echo_hook = seen.append
+        terminal.write(b'\r')
+        # t14 F7：事件驱动负断言——等子进程对 \r 的回应（回显后的新提示符 '>'）
+        # 真正返回，证明写入已被子进程消费、任何本地回显的机会已过，再断言
+        # echo_hook 从未被触发；替代固定 sleep(0.2)（负载下 0.2s 界不定异步
+        # 触发窗口，轮询谓词把断言锚在可观察事件上）。
+        data, error = read_until(terminal, b'>', timeout=10)
+        self.assertIsNone(error, f'\\r 后未等到新提示符: {data!r}')
+        self.assertEqual([], seen, 'echo_tx=False 的设备不应触发本地 echo_hook')
+
 
 @needs_conpty
 class ConPtyEndToEndBridgeTests(unittest.TestCase):

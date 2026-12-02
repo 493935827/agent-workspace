@@ -566,6 +566,24 @@ def _clean_shell_preset(text):
     return name
 
 
+# 契约 §4.3 冻结文案：proc:// 会话连接成功后的引导提示。
+PROC_SESSION_HINT = ('proc:// 会话提示：日志视图为追加式记录，进程终端整行重绘会逐条叠加；'
+                     '请使用「打开交互终端」进行交互输入（单次回显、退格可删）。')
+
+
+def _is_proc_session(s):
+    """proc:// 进程终端会话判定。
+
+    GUI 实际创建的 proc:// 会话都走共享服务，端口是
+    `service:<host>:<control>/proc://<device>` 组合名，所以除端口本身外还要
+    认服务会话的 device（先例 :1383 扫描判定同源）。
+    """
+    if s['port'].lower().startswith('proc://'):
+        return True
+    device = (s.get('service') or {}).get('device') or ''
+    return device.lower().startswith('proc://')
+
+
 def _relative_luminance(color):
     def channel(v):
         v /= 255
@@ -1343,6 +1361,11 @@ class Workbench(Preview):
                 # 真实控制台句柄）。
                 command = ['cmd', '/c', sys.executable, '--bridge',
                            'connect', '--tcp', str(tcp_port)]
+            control = self._active_service_control()
+            if control:
+                # 服务会话 control 已知时透传给 connect（控制台尺寸同步的
+                # 载体，契约 §4.4）；GUI 自身不调用 terminal.resize。
+                command += ['--control', str(control)]
             if os.name == 'nt':
                 # 独立控制台窗口承载交互终端；Ctrl+C 退出终端，后台桥保持运行。
                 subprocess.Popen(command, creationflags=subprocess.CREATE_NEW_CONSOLE)
@@ -1350,6 +1373,16 @@ class Workbench(Preview):
                 subprocess.Popen(command)
         except OSError as exc:
             self.report_error(f'无法打开交互终端：{exc}')
+
+    def _active_service_control(self):
+        """活动会话的服务控制端口；非服务会话/无活动会话/未知时返回 None。"""
+        if not 0 <= self.active < len(self.sessions):
+            return None
+        control = (self.sessions[self.active].get('service') or {}).get('control')
+        try:
+            return int(control) if control else None
+        except (TypeError, ValueError):
+            return None
 
     def stop_shell_bridge(self):
         if self._shell_stop_pending:
@@ -1458,6 +1491,10 @@ class Workbench(Preview):
                 s.update(state='connected', connected_at=stamp)
                 s['alerts'].reset(time.monotonic())
                 self.append(index, 'SYS', '串口连接已建立')
+                if _is_proc_session(s):
+                    # ConPTY 整行重绘会在追加式日志里逐条叠加：引导用户走
+                    # 交互终端做键入（契约 §4.3，每次连接成功一次）。
+                    self.append(index, 'SYS', PROC_SESSION_HINT)
                 if s['options']['log_auto']:
                     self.start_logging(index=index, automatic=True)
             elif kind == 'rx':
@@ -1560,9 +1597,16 @@ class Workbench(Preview):
         s = self.sessions[index]
         spans = s['ansi'].feed(text)
         if any(char in self.ERASE_CHARS for value, _ in spans for char in value):
-            plain, grouped, erased = self.erase_received(index, spans)
-            if erased:
-                self.erase_view(index, erased)
+            if s['ansi'].positioning_seen:
+                # ConPTY 差分流（CUP+整行重绘）：擦除标记不是逐字符回显擦除
+                # （行编辑已由重绘覆盖），只把控制字符从显示文本剔除，不改
+                # 既有 records/视图；HEX 模式仍按 raw 原样呈现（含标记本身）。
+                grouped, _ = clean_log_spans(spans)
+                plain = ''.join(value for value, _ in grouped)
+            else:
+                plain, grouped, erased = self.erase_received(index, spans)
+                if erased:
+                    self.erase_view(index, erased)
         else:
             plain = ''.join(value for value, _ in spans)
             grouped = spans

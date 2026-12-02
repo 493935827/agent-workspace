@@ -266,8 +266,15 @@ class SerialService:
         return 'process' if isinstance(port, str) and port.lower().startswith('proc://') else 'serial'
 
     def status(self):
+        device = self.device
+        # pty size rides along for resizable (ConPTY) endpoints only; a COM or
+        # pipe-mode endpoint reports null (contract §1.6, duck-typed like the
+        # echo_hook/apply_settings precedents).
+        pty = device if device is not None and hasattr(device, 'resize') else None
         return dict(version=VERSION, connected=self.device is not None,
                     endpoint_kind=self._endpoint_kind(self.config.get('port')),
+                    pty_cols=getattr(pty, 'cols', None),
+                    pty_rows=getattr(pty, 'rows', None),
                     config=self.config.copy(), sequence=self.sequence, instance=self.instance,
                     pid=os.getpid(), script=str(Path(__file__).with_name('shared_serial_bridge.py').resolve()),
                     tcp_port=self.tcp_port, control_port=self.control_port,
@@ -345,6 +352,12 @@ class SerialService:
                 return self.status()
             if self.transition:
                 raise ActionError('busy', 'Device transition in progress')
+            # terminal.resize sits between the busy and occupied guards
+            # (contract §1.2): a human terminal keeps syncing its console
+            # size while an agent holds the device, but a transition still
+            # serializes with open/close/reconnect.
+            if action == 'terminal.resize':
+                return self._terminal_resize(params)
             if self.token and token != self.token and action != 'agent.takeover':
                 raise ActionError('occupied', 'Agent owns the device; observe or explicitly take over')
             if action == 'agent.acquire':
@@ -396,6 +409,39 @@ class SerialService:
     @staticmethod
     def _job_state(job):
         return {k: v for k, v in job.items() if k not in ('data', 'token', 'cancel')}
+
+    def _terminal_resize(self, params):
+        """Resize a ConPTY pseudo console on behalf of any client.
+
+        Contract §1: callable without a lease (the interactive terminal syncs
+        its console size while an agent owns the device), validation first,
+        `unsupported` for endpoints without a resize capability (COM,
+        loop://, pipe-mode process terminals — same duck-type judgment as the
+        echo_hook/apply_settings precedents), `device_error` when the console
+        resize fails. Called with the action lock held; runs inside it like
+        _device_action and broadcasts a state event on success.
+        """
+        cols = params.get('cols')
+        rows = params.get('rows')
+        if (not isinstance(cols, int) or isinstance(cols, bool)
+                or not isinstance(rows, int) or isinstance(rows, bool)
+                or not 1 <= cols <= 9999 or not 1 <= rows <= 9999):
+            raise ActionError('invalid_input',
+                              'terminal.resize requires integer cols/rows in 1..9999')
+        if self.device is None:
+            raise ActionError('disconnected', 'Device is not connected')
+        if not hasattr(self.device, 'resize'):
+            raise ActionError('unsupported',
+                              '该端点不支持调整终端尺寸（仅 ConPTY 进程终端支持）')
+        try:
+            resized = self.device.resize(cols, rows)
+        except OSError as exc:
+            raise ActionError('device_error', str(exc)) from exc
+        if not resized:
+            raise ActionError('device_error', '调整伪控制台尺寸失败')
+        state = self.status()
+        self._emit('state', state=state)
+        return state
 
     def _writer(self):
         while not self.stop.is_set():

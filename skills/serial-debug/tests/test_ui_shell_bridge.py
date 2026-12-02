@@ -290,6 +290,40 @@ class ShellBridgeGuiTests(unittest.TestCase):
         self.assertIn('--bridge', command)
         self.assertIn('connect', command)
 
+    def test_open_shell_terminal_window_passes_control_for_service_session(self):
+        # 契约 §4.4：活动会话为服务会话且 control 已知时，connect 命令追加
+        # --control <control>（控制台尺寸同步的载体）；GUI 自身不调用
+        # terminal.resize，只透传端口。
+        window = self.make_window()
+        index = window.create_session('service:127.0.0.1:4242/proc://cmd')
+        window.active = index
+        window.sessions[index]['service'] = dict(host='127.0.0.1', control=4242,
+                                                 device='proc://cmd', baud='115200')
+        dialog = mock.Mock()
+        dialog.getText.return_value = ('8890', True)
+        with mock.patch('serial_gui_qt.QInputDialog', dialog), \
+             mock.patch.object(serial_gui_qt.subprocess, 'Popen') as popen:
+            window.shell_terminal.click()
+        command = popen.call_args.args[0]
+        self.assertIn('--control', command)
+        self.assertIn('4242', command)
+
+    def test_open_shell_terminal_window_omits_control_without_service_session(self):
+        # 契约 §4.4：无服务会话/直连会话时不传 --control（connect 默认 tcp+1）。
+        window = self.make_window()
+        dialog = mock.Mock()
+        dialog.getText.return_value = ('8890', True)
+        with mock.patch('serial_gui_qt.QInputDialog', dialog), \
+             mock.patch.object(serial_gui_qt.subprocess, 'Popen') as popen:
+            window.shell_terminal.click()
+        self.assertNotIn('--control', popen.call_args.args[0])
+        index = window.create_session('COM6')
+        window.active = index
+        with mock.patch('serial_gui_qt.QInputDialog', dialog), \
+             mock.patch.object(serial_gui_qt.subprocess, 'Popen') as popen:
+            window.shell_terminal.click()
+        self.assertNotIn('--control', popen.call_args.args[0])
+
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 is required for workbench integration tests')
 class ShellBridgeEndToEndTests(unittest.TestCase):

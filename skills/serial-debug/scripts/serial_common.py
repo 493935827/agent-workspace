@@ -17,6 +17,7 @@ class AnsiLogParser:
         self.state = "text"
         self.sequence = ""
         self.last_cr = False
+        self.positioning_seen = False
 
     @classmethod
     def indexed_color(cls, value):
@@ -112,6 +113,11 @@ class AnsiLogParser:
                 if "@" <= char <= "~":
                     if char == "m":
                         self.apply_sgr()
+                    else:
+                        # 定位/擦除/光标显隐类 CSI（CUP/CHA/CUU-CUB/EL/ED/?25h-l…）
+                        # 置位粘性「差分流」标志：终端整行重绘的画面，会话层应
+                        # 禁用逐字符回显擦除；spans 文本输出保持不变。
+                        self.positioning_seen = True
                     self.state = "text"
                     self.sequence = ""
                 elif char == "\x1b":
