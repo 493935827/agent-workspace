@@ -197,14 +197,14 @@ warmup[各轨]（与 requirements/architecture 同期并行预热，简报供架
 - 建队分工必须套用「标准组织架构与分工」：按角色模板 + 扇出/扇入 DAG 一次成型，**禁止把多轨任务编排成单负责人串行**
 - 门禁与质量契约规则不变：修复类任务仍需 acceptance/verify 与回归；团队面板仍可实时围观与插话
 
-### 角色说明书自动接线（agent-squad）
+### 角色说明书自动接线（agent-squad，组队默认）
 
-组队（含「自动启用策略」触发的组队）时，**成员角色说明书自动挂 `agent-squad` 技能**（`C:\Users\E0465\.dsh\skills\agent-squad\`，9 个 SKILL.md = 主编排器 + 8 角色人设，纯提示词无脚本）：
+组队（含「自动启用策略」触发的组队）时，**成员角色说明书自动挂 `agent-squad` 技能**（`C:\Users\E0465\.dsh\skills\agent-squad\`，9 个 SKILL.md = 主编排器 + 8 角色人设，纯提示词无脚本）。插件已配置 `profiles.agent-squad`（`~/.dsh/profiles/web/cordis.patch.yml`，生效于 profile 重启）：
 
-- **一键入口**：`/agent-teams --profile agent-squad <目标>`——插件已在 `~/.dsh/profiles/web/cordis.patch.yml` 配置 `profiles.agent-squad`（生效于插件/profile 加载；命令入口先暂存计划供面板审阅→Approve & Run），或队长建队时 `create({profile:'agent-squad'})`（对话直启路径仍走 `approval="automatic"`）。8 人标准模板：po-rex / architect-aria / impl-data / impl-canvas / impl-ui / tester-quinn / reviewer-luna / integrator-dep，均继承队长模型路由；规模按当前时间窗口预算 `edit_plan` 增删轨道（夜间大任务实现轨可 ×2~3）。
+- **默认即用（无需任何参数）**：`/agent-teams <目标>` 或任意**软件交付/质量链类**目标触发组队时，队长建队一律默认 `create({profile:'agent-squad', approval:'automatic'})`——不要求用户输入 profile 名，显式 `--profile agent-squad` 传入等效。8 人标准模板：po-rex / architect-aria / impl-data / impl-canvas / impl-ui / tester-quinn / reviewer-luna / integrator-dep，均继承队长模型路由；DAG 由队长规划（profile 为 taskPlanning: captain——create 后按目标补任务图，成员首个 ready 任务才起会话）；规模按当前时间窗口预算 `edit_plan` 增删轨道（夜间大任务实现轨可 ×2~3）。
+- **例外（不套 8 人 roster）**：调研/审查类按「一角度一任务一负责人」扇出，队长手搭 roster——成员 executionPrompt 仍按下方映射挂相近人设（需求澄清→rex、审查评审→luna、验证→quinn）；用户明确指定其他组队形态时从其指定。
 - **角色映射**：PO→rex、架构师→aria、实现轨→mason、测试→quinn、评审→luna、集成→dep；重构/优化类**显式**需求按需 `add_member` 挂 max（默认 roster 不含）。成员 executionPrompt 一律含对应角色文件路径锚点（路径即锚点，不内联全文）。
 - **冲突裁决（最重要）**：本文件优先——agent-squad 的 Rex→…→Dep 串行相位路由**不采纳**，只取其角色人设与结构化报告格式（REX REPORT / ARIA BLUEPRINT / MASON PROGRESS / LUNA REVIEW / QUINN TEST REPORT）；其质量语义映射到 kind=requirements/verification/review/repair/integration 与并行度硬规则。
-- 自然语言组队未走 profile 时，队长按同一映射手动挂 executionPrompt，**不得省略角色说明书**。
 
 ## 自动启用策略（无需显式调用 AgentTeams）
 
