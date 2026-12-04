@@ -12,6 +12,15 @@ GUI 裁决为方案 a（PO#3）：日志视图保持追加式渲染，不引入 
 - 降级：非打字类多行 CUP/EL/ED 屏幕差分不崩溃、照常追加（契约子集外）。
 「单次回显、退格可删」字面验收属真实控制台层 L1-C（AC1/AC2，契约 §5.3
 层界注记），不在 GUI 层断言。
+
+G5 收敛渲染（2026-12-03 增量，用户报障「回格之后无法正常显示」驱动）：
+方案 a 的追加式渲染对 PSReadLine 打字帧（光标隐藏/显示 ?25l..?25h 成对包裹
+的整行重写）逐帧追加，每个按键把整行再叠一遍、退格后旧行残留——日志视图
+无法正常显示。增量：AnsiLogParser 识别活行帧（line_frames 列表，含跨 feed
+分包聚合与一次 feed 闭合多个帧的连击合并），GUI 对「纯打字块」做输入行
+槽位**原地替换**（方案 b 最小落地）：块内可含多个帧（终态取最后一帧），
+帧被传输拆断的悬挂文本按已知最优状态渲染、闭合后收敛；混有帧外文本的
+块降级为普通追加并清掉悬挂状态。直发/HEX/暂停/持续日志/rebuild 语义保持。
 """
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -44,6 +53,22 @@ KEYSTROKE_B = b'\x1b[?25l\x1b[2;48H\x1b[93m ab\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?
 # repro-findings.md §2.2：一次退格（0x08）时 ConPTY 回传的不是擦除字符，而是
 # 「定位行首 + 两个空格覆盖（2 个单元格）+ 再定位」的擦除差分帧。忠实照抄：
 BACKSPACE_FRAME_AB = b'\x1b[2;48H  \x1b[2;48H'
+
+# 2026-12-03 真实捕获（%TEMP%\serial_repro\bs_display\capture_three_views.py，
+# proc://powershell + PSReadLine，connect --backspace-mode auto 发 \x7f）：
+# 打字帧与退格帧均以光标隐藏/显示（?25l..?25h）成对包裹，帧内为
+# 「CUP + SGR + 整行重写(+补位空格) + CUP」。退格帧的重写文本 = 删除后的
+# 行 + 一个补位空格（擦除被删单元格）。逐字节照抄：
+FRAME_Z = b'\x1b[?25l\x1b[2;48H\x1b[93mz\x1b[39;49m\x1b[0m\x1b[2;49H\x1b[?25h'
+FRAME_ZQ = b'\x1b[?25l\x1b[2;48H\x1b[93mzq\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?25h'
+FRAME_BS_Z = b'\x1b[?25l\x1b[2;48H\x1b[93mz\x1b[39;49m \x1b[0m\x1b[2;49H\x1b[?25h'
+FRAME_BS_EMPTY = b'\x1b[?25l\x1b[2;48H\x1b[39;49m \x1b[0m\x1b[2;48H\x1b[?25h'
+PROMPT_X = b'PS D:\\x> '
+PROMPT_Y = b'PS D:\\y> '
+
+# append_record 的行首标签前缀 f"{'RX':<5}  "（RX + 5 个空格）；视图全文断言
+# 需要剥掉它与时间戳前缀（见 rx_view）。
+RX_PREFIX = 'RX     '
 
 
 def dispose_window(window):
@@ -90,6 +115,83 @@ class PositioningSeenTests(unittest.TestCase):
         self.assertEqual(spans[0][1][0], '#ffff00')
 
 
+class LiveFrameTests(unittest.TestCase):
+    """活行帧识别（G5 收敛渲染的解析器侧）：?25l..?25h 包裹、含文本、无换行。"""
+
+    def feed(self, *chunks):
+        parser = AnsiLogParser()
+        for chunk in chunks:
+            parser.feed(chunk.decode('utf-8') if isinstance(chunk, bytes) else chunk)
+        return parser
+
+    def frame_texts(self, parser):
+        return [''.join(value for value, _ in spans) for spans in parser.consume_line_frames()]
+
+    def test_frame_detected_with_styled_spans(self):
+        parser = self.feed(FRAME_Z)
+        frames = parser.consume_line_frames()
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(''.join(value for value, _ in frames[0]), 'z')
+        self.assertEqual(frames[0][0][1][0], '#ffff00', '帧内 SGR 应进入活行帧样式')
+
+    def test_consecutive_frames_and_exhaustion(self):
+        parser = self.feed(FRAME_Z)
+        self.assertEqual(self.frame_texts(parser), ['z'])
+        parser.feed(FRAME_ZQ.decode('utf-8'))
+        self.assertEqual(self.frame_texts(parser), ['zq'])
+        self.assertEqual(self.frame_texts(parser), [], '帧信号一次性消费')
+
+    def test_multiple_frames_in_one_feed(self):
+        self.assertEqual(self.frame_texts(self.feed(FRAME_Z + FRAME_ZQ)), ['z', 'zq'],
+                         '一次 feed 闭合的多个帧按序各自成帧（连击合并）')
+
+    def test_plain_stream_no_frame(self):
+        self.assertEqual(self.frame_texts(self.feed('hello\r\nworld')), [])
+
+    def test_bracketless_diff_no_frame(self):
+        self.assertEqual(self.frame_texts(self.feed(BACKSPACE_FRAME_AB)), [],
+                         '无 ?25l..?25h 包裹的旧式退格差分帧不是活行帧')
+
+    def test_empty_bracket_no_frame(self):
+        self.assertEqual(self.frame_texts(self.feed(b'\x1b[?25l\x1b[2;48H\x1b[?25h')), [],
+                         '无文本的成对包裹不构成活行帧')
+
+    def test_crlf_inside_bracket_discards(self):
+        self.assertEqual(self.frame_texts(self.feed(b'\x1b[?25l\x1b[2;50H\r\n\x1b[?25h')), [],
+                         '帧内出现换行（回车提交/输出）即废弃，不是打字帧')
+
+    def test_split_frame_accumulates_across_feeds(self):
+        parser = self.feed(b'\x1b[?25l\x1b[2;48H\x1b[93mz')
+        self.assertEqual(parser.pending_live_text(), 'z', '未闭合的悬挂文本可查询')
+        self.assertEqual(self.frame_texts(parser), [])
+        parser.feed(b'q\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?25h'.decode('utf-8'))
+        self.assertEqual(self.frame_texts(parser), ['zq'], '跨 feed 分包应聚合出完整帧')
+        self.assertEqual(parser.pending_live_text(), '')
+
+    def test_cursor_show_without_hide_no_frame(self):
+        self.assertEqual(self.frame_texts(self.feed(b'\x1b[2;48Hz\x1b[?25h')), [],
+                         '无 ?25l 开头的 ?25h 不是活行帧闭合')
+
+    def test_reset_clears_pending_frame(self):
+        parser = self.feed(FRAME_Z)
+        parser.reset()
+        self.assertEqual(self.frame_texts(parser), [])
+        self.assertEqual(parser.pending_live_text(), '')
+
+    def test_discard_live_drops_pending_state(self):
+        parser = self.feed(b'\x1b[?25l\x1b[2;48H\x1b[93mz')
+        parser.discard_live()
+        parser.feed(b'q\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?25h'.decode('utf-8'))
+        self.assertEqual(self.frame_texts(parser), [],
+                         '降级清掉悬挂状态后，孤儿 ?25h 不再闭合成帧')
+
+    def test_spans_output_unchanged_for_frames(self):
+        parser = AnsiLogParser()
+        spans = parser.feed(FRAME_ZQ.decode('utf-8'))
+        self.assertEqual([value for value, _ in spans], ['zq'],
+                         'spans 文本输出契约不变（活行帧检测只是旁路信号）')
+
+
 @unittest.skipUnless(HAVE_QT, 'PySide6 is required for workbench integration tests')
 class ConptyRenderGuiTests(unittest.TestCase):
     @classmethod
@@ -131,6 +233,21 @@ class ConptyRenderGuiTests(unittest.TestCase):
 
     def rx_text(self, s):
         return ''.join(r['text'] for r in s['records'] if r['tag'] == 'RX')
+
+    def rx_view(self, window, index):
+        """重放为「仅 RX、无时间戳」并剥掉行首标签前缀后的视图正文。
+
+        SYS 引导行与时间戳前缀使视图全文无法逐字比对，而收敛语义只关心 RX
+        内容行。活渲染路径先按原样断言（endswith / 包含），再经本助手重放
+        records（rebuild_view，records 是显示的唯一事实源）做精确断言。
+        """
+        s = window.sessions[index]
+        s['options']['timestamps'] = False
+        s['options']['tags'] = ['RX']
+        window.rebuild_view(index)
+        lines = window.views[index].toPlainText().split('\n')
+        return '\n'.join(line[len(RX_PREFIX):] if line.startswith(RX_PREFIX) else line
+                         for line in lines)
 
     # ---- G1 引导 ----------------------------------------------------------
 
@@ -209,6 +326,129 @@ class ConptyRenderGuiTests(unittest.TestCase):
         self.assertEqual(rx_records[-1]['text'], '  ', '两个空格按追加渲染为独立 RX 记录')
         self.assertTrue(view.toPlainText().endswith('  '), '两空格实际进入视图尾部')
         self.assertTrue(s['ansi'].positioning_seen, '帧内 CUP 置位 §4.1 标记')
+
+    # ---- G5 收敛渲染（活行帧槽位替换） ------------------------------------
+
+    def test_g5_typing_converges_to_single_line(self):
+        """逐键整行重写帧必须收敛为一行，不得逐帧叠加（用户报障主诉）。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, FRAME_Z, datetime.now())
+        window.receive(index, FRAME_ZQ, datetime.now())
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> zq'),
+                        '活渲染：输入行恰为提示符+zq（追加式会得到 zzq）')
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', 'zq'],
+                         '打字帧应收敛为单个输入行记录（槽位替换，不追加）')
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> zq')
+
+    def test_g5_backspace_converges_and_removes_old_line(self):
+        """退格帧（重写=删除后的行+补位空格）应让旧显示消失——旧行残留即本缺陷。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        for chunk in (PROMPT_X, FRAME_Z, FRAME_ZQ, FRAME_BS_Z):
+            window.receive(index, chunk, datetime.now())
+        text = view.toPlainText()
+        self.assertTrue(text.endswith(RX_PREFIX + 'PS D:\\x> z '),
+                        '退格帧应把输入行原地改写为 z+补位空格')
+        self.assertNotIn('zq', text,
+                         '退格后旧整行不得残留（这正是用户看到的不正常显示）')
+        window.receive(index, FRAME_BS_EMPTY, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', ' '],
+                         '整个打字/退格过程始终只有两个 RX 记录（不叠加）')
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x>  '))
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x>  ')
+
+    def test_g5_enter_finalizes_slot_then_new_line_opens(self):
+        """回车（帧内换行）关闭槽位：提交行定稿，输出/新提示符追加，下次打字开新槽。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        for chunk in (PROMPT_X, FRAME_Z, FRAME_ZQ, FRAME_BS_Z, FRAME_BS_EMPTY):
+            window.receive(index, chunk, datetime.now())
+        window.receive(index, b'\r\n', datetime.now())
+        window.receive(index, PROMPT_Y, datetime.now())
+        window.receive(index, FRAME_Z, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', ' ', '\n', 'PS D:\\y> ', 'z'],
+                         '槽位生命周期：定稿→换行记录→新提示符→新槽位')
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\y> z'),
+                        '新提示符与新一轮打字应各起一行')
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x>  \nPS D:\\y> z',
+                         '旧输入行定稿后不再被后续帧改写')
+
+    def test_g5_split_frame_converges_across_chunks(self):
+        """帧被传输拆断（分包）：悬挂文本进槽位，闭合后原地收敛，不叠加。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, b'\x1b[?25l\x1b[2;48H\x1b[93mz', datetime.now())
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> z'),
+                        '悬挂文本按已知最优状态渲染（提前显示，不丢字节）')
+        window.receive(index, b'q\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?25h', datetime.now())
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> zq'),
+                        '闭合后输入行应收敛，不得把已显示的 z 再叠一遍')
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', 'zq'])
+        window.receive(index, FRAME_BS_Z, datetime.now())
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> z ')
+
+    def test_g5_multi_frame_chunk_converges_to_last(self):
+        """多个按键帧合并到同一块（读合并/连击）：终态取最后一帧，不逐帧叠加。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, FRAME_Z + FRAME_ZQ, datetime.now())
+        self.assertNotIn('zzq', view.toPlainText(), '合并帧不得按追加式串接')
+        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> zq'))
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', 'zq'])
+        window.receive(index, FRAME_BS_Z, datetime.now())
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> z ')
+
+    def test_g5_mixed_chunk_degrades_to_append(self):
+        """一包混入提示符与打字帧（块粒度不一致）时降级为追加，不吞文本。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        window.receive(index, PROMPT_X + FRAME_Z, datetime.now())  # 不得抛异常
+        self.assertIn('PS D:\\x> ', view.toPlainText())
+        self.assertIn('z', view.toPlainText())
+        window.receive(index, FRAME_ZQ, datetime.now())
+        self.assertIn('zq', view.toPlainText(), '降级后后续帧照常渲染')
+
+    def test_g5_hex_mode_updates_records_without_view_surgery(self):
+        """HEX 模式下活行帧只更新 records（raw 呈现由既有路径负责），不碰视图。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        s['options']['display_mode'] = 'HEX'
+        for chunk in (PROMPT_X, FRAME_Z, FRAME_ZQ):
+            window.receive(index, chunk, datetime.now())  # 不得抛异常
+        slot = s.get('live_line_record')
+        self.assertIsNotNone(slot)
+        self.assertEqual(slot['text'], 'zq', 'HEX 下 records 仍按帧收敛更新')
+
+    def test_g5_paused_updates_records_and_rebuild_converges(self):
+        """暂停时只更新 records；恢复（rebuild_view 重放）后视图收敛、不叠加。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        view = window.views[index]
+        before = view.toPlainText()
+        s['options']['paused'] = True
+        for chunk in (PROMPT_X, FRAME_Z, FRAME_ZQ, FRAME_BS_Z):
+            window.receive(index, chunk, datetime.now())
+        self.assertEqual(view.toPlainText(), before, '暂停期间视图不渲染')
+        s['options']['paused'] = False
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> z ',
+                         '重放 records 后视图应收敛为替换后的输入行')
+        self.assertEqual([r['text'] for r in s['records'] if r['tag'] == 'RX'],
+                         ['PS D:\\x> ', 'z '])
 
     # ---- G3 COM 回归 ------------------------------------------------------
 

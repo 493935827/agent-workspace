@@ -18,6 +18,14 @@ class AnsiLogParser:
         self.sequence = ""
         self.last_cr = False
         self.positioning_seen = False
+        # 活行帧检测（G5 收敛渲染）：PSReadLine 的打字/退格回显以光标隐藏/
+        # 显示（CSI ?25l / ?25h）成对包裹且帧内无换行；整行重写的文本随帧
+        # 聚合（可跨多个 feed 分包），闭合时以 line_frames 列表交给会话层
+        # （一次 feed 可闭合多个帧：合并到达的连击键）。line_frames 里的
+        # 每项都是「已闭合帧」；live_chars 是仍未闭合的悬挂文本。
+        self.live_open = False
+        self.live_chars = []
+        self.line_frames = []
 
     @classmethod
     def indexed_color(cls, value):
@@ -118,6 +126,15 @@ class AnsiLogParser:
                         # 置位粘性「差分流」标志：终端整行重绘的画面，会话层应
                         # 禁用逐字符回显擦除；spans 文本输出保持不变。
                         self.positioning_seen = True
+                        if self.sequence == "?25":
+                            if char == "l":
+                                self.live_open = True
+                                self.live_chars = []
+                            elif char == "h" and self.live_open:
+                                self.live_open = False
+                                if self.live_chars:
+                                    self.line_frames.append(self._group_live())
+                                self.live_chars = []
                     self.state = "text"
                     self.sequence = ""
                 elif char == "\x1b":
@@ -132,9 +149,16 @@ class AnsiLogParser:
                 flush()
                 self.state = "escape"
             elif char == "\r":
+                if self.live_open:
+                    # 帧内出现回车（回车提交/输出帧）即不再是打字重绘帧。
+                    self.live_open = False
+                    self.live_chars = []
                 buffer.append("\n")
                 self.last_cr = True
             elif char == "\n":
+                if self.live_open:
+                    self.live_open = False
+                    self.live_chars = []
                 if not self.last_cr:
                     buffer.append(char)
                 self.last_cr = False
@@ -146,9 +170,52 @@ class AnsiLogParser:
             elif char == "\t" or ord(char) >= 32 and char != "\x7f":
                 buffer.append(char)
                 self.last_cr = False
+                if self.live_open:
+                    self.live_chars.append((char, tuple(self.style)))
             # Ignore nonprinting C0 controls, including BEL, in the log view.
         flush()
         return spans
+
+    def _group_live(self):
+        grouped = []
+        for char, style in self.live_chars:
+            if grouped and grouped[-1][1] == style:
+                grouped[-1][0] += char
+            else:
+                grouped.append([char, style])
+        return tuple((text, tuple(style)) for text, style in grouped)
+
+    def consume_line_frames(self):
+        """Return and clear the live-line frames closed so far, in order.
+
+        A live-line frame is one cursor hide/show (?25l..?25h) bracket that
+        carried printable text and no line break — PSReadLine's per-keystroke
+        whole-line redraw (typing and its backspace erase, where the rewritten
+        text is the line after deletion plus one pad space). One feed may close
+        several frames (coalesced keystrokes) and one frame may span several
+        feeds (transport fragmentation); each closed frame is reported once.
+        """
+        frames, self.line_frames = self.line_frames, []
+        return frames
+
+    def pending_live_spans(self):
+        """Grouped spans of the printable text inside a still-open bracket."""
+        return self._group_live()
+
+    def pending_live_text(self):
+        """Printable text accumulated inside a still-open ?25l..?25h bracket."""
+        return ''.join(text for text, _ in self.pending_live_spans())
+
+    def discard_live(self):
+        """Drop the pending live-line state without emitting a frame.
+
+        The session layer calls this after a degraded mixed chunk (frame text
+        plus other output in one batch, already rendered by the normal append
+        path): the still-open bracket's text is displayed, so letting a later
+        orphan ?25h close it into a frame would render the text a second time.
+        """
+        self.live_open = False
+        self.live_chars = []
 
 
 class AlertMonitor:

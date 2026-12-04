@@ -108,3 +108,14 @@ terminal.resize 为无 token 客户端（connect）设计（契约 §1.2：分�
 - [x] ③集成报告含：t14/t15 findings 关闭或降级对照（§5）、t8 缓冲高裁决（§5.3）、SKILL.md:112 例外注记（§6）、遗留桥 tcp 63111/8890/8891 由用户自行处理（§5.3/§8）、console marker 未注册（§5.3）。
 - [x] ④新增用例数按最终全套收集数定稿：244 项（净增 +46，实测 HEAD 基线 198；§3 逐文件闭合）。
 - [x] 最终门禁：t20/t21/t22 全部 completed 后重跑（见 §2 最终轮）。
+
+## 10. 增补：G5 收敛渲染（2026-12-03/04 批次二，用户复验驱动，队长单会话）
+
+用户复验本批次交付（fe65ff1）后报障「回格之后无法正常显示」。分层定位：真实控制台层已正确（S1-S5 复跑全绿），缺陷面在 **GUI 日志视图**——契约 §4 裁决的方案 a（追加式渲染 + 擦除守卫）对 PSReadLine 打字帧逐帧追加：每键整行重写叠一遍、退格后旧行残留。真机字节捕获（%TEMP%\serial_repro\bs_display\capture_three_views.py，proc://powershell + PSReadLine，--backspace-mode auto 发 \x7f）：打字帧与退格帧均以光标隐藏/显示（?25l..?25h）成对包裹，帧内为「CUP + SGR + 整行重写（退格帧 = 删除后的行 + 一个补位空格）+ CUP」；回车/输出/提示符帧无包裹。用户口径推翻方案 a，改**方案 b 最小落地**（放弃「不引入行编辑模型」的裁决边界，仍不做全屏 VT 仿真）：
+
+- **解析器（scripts/serial_common.py AnsiLogParser）**：活行帧 = ?25l..?25h 成对包裹、含可打印文本、帧内无换行的整行重写。`line_frames` 为列表：一次 feed 可闭合多帧（连击/读合并），帧文本跨 feed 聚合（分包）；`pending_live_text/spans` 暴露未闭合悬挂文本；`discard_live` 清悬挂态。spans 文本输出契约不变（Tk/parse_log_text 与既有 G2-G4 用例零改动全绿，test_spans_output_unchanged_for_frames 钉住）。
+- **GUI（scripts/serial_gui_qt.py receive_text → live_line_render）**：纯打字块判定 = 本块 spans 文本恰为本块新到达活行文本（闭合帧文本去掉块首遗留 + 悬挂文本）。命中则输入行槽位**原地替换**：records 与视图同步改写（erase_view + append_record 手术）；一块多帧取最后一帧（终态语义）；分包悬挂文本提前渲染（不丢字节）、闭合后收敛；提示符/输出/回车的普通记录定稿槽位（下一轮打字开新槽）；HEX/暂停/RX 隐藏只更新 records；持续日志按帧写入保留逐帧审计轨迹。混合块（帧 + 帧外文本）降级普通追加并 discard_live——防止之后的孤儿 ?25h 把已显示文本闭合成帧二次叠加。
+- **已知降级（记录不修）**：帧与提示符/输出同块合并到达时仍按追加渲染（该输入行终态比真实终端多一个帧前缀，回车后下一行恢复；真实场景中提示符与首键帧间隔为人手时序，合并概率低）；Tk 薄客户端不做槽位渲染（维持批次一行为）。
+- **测试（全套 244→264，净增 +20）**：tests/test_ui_conpty_render.py 12→32——LiveFrameTests 12（多帧一 feed/分包聚合/discard/空括号/帧内换行废弃/孤儿 ?25h/spans 契约不变）；G5 GUI 8（逐键收敛/退格残留消失/回车定稿开新行/分包收敛/合并帧取末帧/混合降级/HEX 只改 records/暂停重建收敛），视图断言双层：活渲染路径 endswith（时间戳原样）+ rx_view（仅 RX、无时间戳重放剥行首标签前缀）精确比对。tests/test_connect_console.py S2 残渣检查改**全屏画面基线比对**（打 z 后 / 清空后的画面逐行相等）——按字符全屏扫会误报：本机提示符路径 'skills' 含被测字符 'k'（本会话踩过，先红后修为基线比对）。
+- **门禁**：`$env:QT_QPA_PLATFORM='offscreen'; .venv\Scripts\python.exe -m pytest -q` → **262 passed, 2 skipped, 11 subtests passed, exit 0（1810.87s ≈ 30:10；2 skip 仍为 ProcTerminalModeTests 既有非 Windows 守卫）**。
+- **L3 增补**：实机验收加一条——proc:// 会话在 GUI 日志页打字/退格应单行收敛不叠加，速打与连击退格（多帧合并）重点看（已并入 progress 下一步）。

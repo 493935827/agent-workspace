@@ -103,18 +103,41 @@ def test_s1_per_key_single_echo(console_session):
 
 
 def test_s2_backspace_deletes_single_char(console_session):
-    """S2/AC2 一次退格恰删一字符:'zq'+BS → 行尾恰为 'z' 且 zq 不再现。"""
+    """S2/AC2 一次退格恰删一字符:'zq'+BS → 行尾恰为 'z' 且 zq 不再现。
+
+    2026-12-03 强化（用户报障「回格之后无法正常显示」）：除行尾终态外，
+    断言**全屏终态逐行等于基线画面**（被删字符不得残留在任何行/单元格）
+    并覆盖第二轮退格-重打循环——只看行尾会漏掉残渣/串行类渲染异常。
+    残渣检查用画面基线比对而非按字符全屏扫：提示符路径/横幅本身可能
+    含被测字符（本机路径 'skills' 就含 'k'），按字符扫会误报。
+    """
     s = console_session
-    _type_and_wait(s, 'z', 'z')
+    screen_z = _type_and_wait(s, 'z', 'z')
+    rows_z = [r.rstrip() for r in screen_z['rows']]
     _type_and_wait(s, 'q', 'zq')
     s.type_keys('\b')
-    s.wait_screen(
+    screen = s.wait_screen(
         lambda sc: cursor_row(sc).rstrip().endswith('z')
         and 'zq' not in cursor_row(sc)
         and sc['cursor'][0] == len(cursor_row(sc).rstrip()),
         timeout=8,
         message='一次退格应恰删一字符(行尾应为 z);'
                 '当前缺陷为一次退格删除两个字符→整行清空(契约 §3 退格微实验载体)')
+    assert [r.rstrip() for r in screen['rows']] == rows_z, \
+        f'退格后全屏终态应与「打 z 之后」的画面一致(q 不得在任何行残留):\n{format_screen(screen)}'
+    # 第二轮:再退格清空、重打、再退格——重复收敛。
+    s.type_keys('\b')
+    screen_empty = s.wait_screen(
+        lambda sc: (lambda r: r.endswith('>') or not r)(cursor_row(sc).rstrip()),
+        timeout=8, message='第二次退格应清空输入行')
+    rows_empty = [r.rstrip() for r in screen_empty['rows']]
+    _type_and_wait(s, 'k', 'k')
+    s.type_keys('\b')
+    screen = s.wait_screen(
+        lambda sc: (lambda r: r.endswith('>') or not r)(cursor_row(sc).rstrip()),
+        timeout=8, message='退格清空重打后的行')
+    assert [r.rstrip() for r in screen['rows']] == rows_empty, \
+        f'退格后全屏终态应与「清空后」的画面一致(k 不得在任何行残留):\n{format_screen(screen)}'
 
 
 def test_s3_console_geometry_mismatch_resync(console_session):
