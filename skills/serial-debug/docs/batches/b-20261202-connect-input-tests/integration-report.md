@@ -119,3 +119,7 @@ terminal.resize 为无 token 客户端（connect）设计（契约 §1.2：分�
 - **测试（全套 244→264，净增 +20）**：tests/test_ui_conpty_render.py 12→32——LiveFrameTests 12（多帧一 feed/分包聚合/discard/空括号/帧内换行废弃/孤儿 ?25h/spans 契约不变）；G5 GUI 8（逐键收敛/退格残留消失/回车定稿开新行/分包收敛/合并帧取末帧/混合降级/HEX 只改 records/暂停重建收敛），视图断言双层：活渲染路径 endswith（时间戳原样）+ rx_view（仅 RX、无时间戳重放剥行首标签前缀）精确比对。tests/test_connect_console.py S2 残渣检查改**全屏画面基线比对**（打 z 后 / 清空后的画面逐行相等）——按字符全屏扫会误报：本机提示符路径 'skills' 含被测字符 'k'（本会话踩过，先红后修为基线比对）。
 - **门禁**：`$env:QT_QPA_PLATFORM='offscreen'; .venv\Scripts\python.exe -m pytest -q` → **262 passed, 2 skipped, 11 subtests passed, exit 0（1810.87s ≈ 30:10；2 skip 仍为 ProcTerminalModeTests 既有非 Windows 守卫）**。
 - **L3 增补**：实机验收加一条——proc:// 会话在 GUI 日志页打字/退格应单行收敛不叠加，速打与连击退格（多帧合并）重点看（已并入 progress 下一步）。
+
+### 10.1 直发退格字节按端点分发（同日再验，用户报障「按空格后会删除多个」）
+
+用户复验 G5 后再报「输入多个字符，按空格后会删除多个」。字节级复现（%TEMP%\serial_repro\space_delete\repro_x08.py，经桥控制口注入与 GUI direct_send 完全相同的原始字节）：'abc ' 后一个 `\x08` → 回显帧用**四个空格整词覆盖**（Ctrl+H=backward-kill-word）；`\x7f` 恰删一字符。空格帧本身仍是整行重写（G5 槽位渲染正确、忠实显示了删词结果）——渲染无辜，根因是 **Workbench.eventFilter 直发键位表把 Backspace 映射 `\x08`**：批次一 §9 仲裁（connect --backspace-mode auto）只修了 connect 客户端，漏了 GUI 直发路径（prototype LogView 自己的 \x7f 映射被应用级 eventFilter 短路成死代码）。修复：键位表按会话端点取退格字节——service device 前缀 `proc://` → `\x7f`（ConPTY 单删；管道模式 `--proc-conpty off` 的桥侧行纪律对 0x08/0x7F 一视同仁，process_terminal.py write()，同样安全），串口会话维持 `\x08`。+2 回归（tests/test_ui_direct_arrows.py DirectBackspaceEndpointTests：proc 会话发 \x7f / 串口会话发 \x08）；受影响 UI 集（direct_arrows+conpty_render+shell_bridge）55 passed。全量门禁未重跑（单键位行改动，针对性验证充分）。

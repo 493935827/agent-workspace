@@ -136,5 +136,72 @@ class DirectArrowTests(unittest.TestCase):
         self.assertEqual(command.text(), 'ver', '←/→ must stay ordinary cursor keys in the command input')
 
 
+@unittest.skipUnless(HAVE_QT, 'PySide6 is required for workbench integration tests')
+class DirectBackspaceEndpointTests(unittest.TestCase):
+    """直发模式退格字节按端点类型分发（批次 b-20261202 契约 §9 的 GUI 侧落地）。
+
+    process 端点（ConPTY）把原始 \\x08 译为 Ctrl+H=删词（微实验 B1-B13；
+    %TEMP%\\serial_repro\\space_delete\\repro_x08.py：'abc ' 后一个 \\x08 即
+    整词清空——用户报障「输入多个字符，按空格后会删除多个」的根因），必须发
+    \\x7f 才是单字符退格；串口设备维持 \\x08（板端 shell 惯例）。管道模式的
+    proc://（--proc-conpty off）同样安全：桥侧行纪律对 0x08/0x7F 一视同仁
+    （process_terminal.py write()）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_window(self):
+        import tempfile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        window = Workbench(persist=False,
+                           settings_path=Path(directory.name) / 'settings.json',
+                           port_provider=lambda: [])
+        self.addCleanup(dispose_window, window)
+        return window
+
+    def connect_fake(self, window, port, service=None):
+        index = window.create_session(port)
+        s = window.sessions[index]
+        if service is not None:
+            s['service'] = service
+        worker = FakeWorker()
+        s['worker'] = worker
+        window.workers[worker] = s
+        s['state'] = 'connected'
+        window.update_state()
+        return index, s, worker
+
+    def press(self, view, key, text=''):
+        QApplication.sendEvent(view, QKeyEvent(QEvent.Type.KeyPress, key,
+                                               Qt.KeyboardModifier.NoModifier, text))
+
+    def test_backspace_is_del_byte_on_proc_sessions(self):
+        window = self.make_window()
+        service = dict(host='127.0.0.1', control=8891,
+                       device='proc://powershell', baud='115200')
+        index, s, worker = self.connect_fake(
+            window, 'service:127.0.0.1:8891/proc://powershell', service)
+        view = window.views[index]
+        self.assertTrue(view.direct)
+        self.press(view, Qt.Key.Key_Backspace)
+        token, payload, shown = worker.commands.get_nowait()
+        self.assertEqual(payload, b'\x7f',
+                         'proc:// 直发退格必须发 DEL（\\x7f）；\\x08 会被 '
+                         'PSReadLine 译为删词（一次删掉整个词）')
+
+    def test_backspace_stays_bs_byte_on_serial_sessions(self):
+        window = self.make_window()
+        index, s, worker = self.connect_fake(window, 'COM_FAKE')
+        view = window.views[index]
+        self.assertTrue(view.direct)
+        self.press(view, Qt.Key.Key_Backspace)
+        token, payload, shown = worker.commands.get_nowait()
+        self.assertEqual(payload, b'\x08',
+                         '串口直发退格维持 BS（\\x08）——板端 shell 的惯例退格')
+
+
 if __name__ == '__main__':
     unittest.main()

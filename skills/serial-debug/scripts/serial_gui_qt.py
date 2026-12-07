@@ -1849,7 +1849,14 @@ class Workbench(Preview):
                         # echoed input line (预输入) from the display. ↑/↓
                         # still go out because history recall re-echoes the
                         # line, which renders correctly as a new line.
-                        keys = {Qt.Key.Key_Return:'\r', Qt.Key.Key_Enter:'\r', Qt.Key.Key_Backspace:'\x08',
+                        # §9 仲裁的 GUI 侧落地（批次 b-20261202 契约 §9）：
+                        # process 端点（ConPTY）把原始 \x08 译为 Ctrl+H 删词
+                        # （微实验 B1-B13；'abc '+一个 \x08 即整词清空），必须
+                        # 发 \x7f 才是单字符退格——与 connect
+                        # --backspace-mode auto 同一裁决；串口设备维持 \x08。
+                        device = str((self.sessions[index].get('service') or {}).get('device') or '')
+                        backspace = '\x7f' if device.startswith('proc://') else '\x08'
+                        keys = {Qt.Key.Key_Return:'\r', Qt.Key.Key_Enter:'\r', Qt.Key.Key_Backspace: backspace,
                             Qt.Key.Key_Up:'\x1b[A', Qt.Key.Key_Down:'\x1b[B',
                             Qt.Key.Key_Home:'\x1b[H', Qt.Key.Key_End:'\x1b[F', Qt.Key.Key_Delete:'\x1b[3~',
                             Qt.Key.Key_Insert:'\x1b[2~', Qt.Key.Key_PageUp:'\x1b[5~', Qt.Key.Key_PageDown:'\x1b[6~', Qt.Key.Key_Tab:'\t', Qt.Key.Key_Escape:'\x1b'}
