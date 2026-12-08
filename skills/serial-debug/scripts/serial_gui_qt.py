@@ -1596,8 +1596,8 @@ class Workbench(Preview):
     def receive_text(self, index, text, stamp, raw=b''):
         s = self.sessions[index]
         # 活行帧路由（G5 收敛渲染）。纯打字块的判定：本块 spans 文本必须恰为
-        # 本块新到达的活行文本——闭合帧文本去掉块首遗留（分包帧前半部分已在此
-        # 前的块里到达并渲染），加上仍未闭合的悬挂文本。块内混有帧外文本
+        # 本块新到达的活行文本——闭合帧文本去掉块首遗留（分包帧前半部分已在
+        # 此前的块里到达但不呈现），加上仍未闭合的悬挂文本。块内混有帧外文本
         # （提示符/输出）时降级为普通追加，并清掉解析器悬挂状态。
         pending_before = s['ansi'].pending_live_text()
         spans = s['ansi'].feed(text)
@@ -1605,25 +1605,33 @@ class Workbench(Preview):
         pending_after = s['ansi'].pending_live_text()
         span_text = ''.join(value for value, _ in spans)
         if frames:
-            fresh = ''.join(''.join(v for v, _ in f) for f in frames)[len(pending_before):] + pending_after
+            # 闭合帧文本去掉块首遗留（该帧更早的分片已到达但不呈现）。
+            fresh = ''.join(''.join(v for v, _ in f) for f in frames)[len(pending_before):]
         else:
             fresh = pending_after[len(pending_before):]
         if (frames or pending_after) and span_text == fresh:
             # PSReadLine 打字/退格帧（?25l..?25h 包裹的整行重写）：收敛渲染——
             # 原地更新当前输入行槽位。追加式渲染逐帧叠加会让每个按键把整行
             # 再打一遍、退格后旧行残留（用户报障「回格之后无法正常显示」）。
-            # 一块可含多个帧（连击合并），终态取最后一帧；帧被拆断的悬挂文本
-            # 按已知最优状态渲染，下一块闭合后收敛。
-            target = frames[-1] if frames else s['ansi'].pending_live_spans()
-            plain = ''.join(value for value, _ in target)
-            self.live_line_render(index, target, stamp, raw)
-            s['received'] += plain.count('\n')
-            self.notify_alerts(s, s['alerts'].check(time.monotonic(), plain, received=bool(raw)))
+            # 一块可含多个闭合帧（连击合并），终态取最后一帧。
+            if frames:
+                target = frames[-1]
+                self.live_line_render(index, target, stamp, raw)
+                plain = ''.join(value for value, _ in target)
+                s['received'] += plain.count('\n')
+                self.notify_alerts(s, s['alerts'].check(time.monotonic(), plain, received=bool(raw)))
             return
-        if frames or pending_after:
-            # 降级：块内混有帧外文本，活行文本已随 spans 按普通路径渲染
-            # （悬挂部分此前已在槽位中）。清掉悬挂状态，避免之后的孤儿
-            # ?25h 把已显示的文本闭合成帧再叠加一遍。
+        if s['ansi'].live_open:
+            # 帧尚未闭合（传输分片）。帧内文本是整行重写的一部分，未闭合前
+            # 随时可能被 SGR/CUP 等控制序列截断——此时把文本放进输入行槽位，
+            # 同一帧余下的文本分片到达时只能另起新槽追加，整行重写就退化成
+            # 逐段叠加（长按连发显示成一串乱码）。故帧内分片一律不产生记录、
+            # 不定稿槽位：等 ?25h 闭合后整帧原地替换（只呈现已收到的完整帧）。
+            # 纯控制分片（无文本）同样只属于帧机器，不追加空的 raw 审计记录。
+            return
+        if frames:
+            # 降级：块内混有帧外文本，活行文本已随 spans 按普通路径渲染。
+            # 清掉闭合残留，避免之后的孤儿 ?25h 把它再叠加一遍。
             s['ansi'].discard_live()
         if any(char in self.ERASE_CHARS for value, _ in spans for char in value):
             if s['ansi'].positioning_seen:
@@ -1642,10 +1650,15 @@ class Workbench(Preview):
         s['received'] += plain.count('\n')
         # Erase markers never become records; HEX display still shows the raw
         # bytes as received, including the backspace markers themselves.
-        if plain or raw:
+        if plain or (raw and s['options']['display_mode'] == 'HEX'):
             # 普通路径的新记录（提示符/输出/错误）意味着当前输入行已结束：
-            # 关闭活行槽位，下一次打字帧将开启新的输入行。
-            s['live_line_record'] = None
+            # 关闭活行槽位，下一次打字帧将开启新的输入行。纯控制字节
+            # （plain 为空，如输出定位/SGR 分片）不是行内容——只在 HEX 呈现
+            # 下留 raw 审计记录（raw 模式按字节显示），否则既不定稿槽位也不
+            # 追加空记录：空记录会把输入行槽位挤离视图尾部，整行重写退化
+            # 成逐段叠加。
+            if plain:
+                s['live_line_record'] = None
             self.add_record(index, 'RX', plain, stamp, raw=raw, spans=grouped)
         self.notify_alerts(s, s['alerts'].check(time.monotonic(), plain, received=bool(raw)))
 
@@ -1721,6 +1734,21 @@ class Workbench(Preview):
         else:
             bar.setValue(position)
 
+    @staticmethod
+    def live_slot_is_tail(s, slot):
+        """槽位是否仍是最后一条「有渲染内容」的 RX 记录。
+
+        空文本记录不进视图（例如 HEX 模式下只留 raw 的擦除标记记录），
+        跳过它们——否则这类记录会把槽位"挤"离视图尾部，下一个整行重写
+        只能另开新槽追加，整行重写退化成逐段叠加。
+        """
+        for record in reversed(s['records']):
+            if record is slot:
+                return True
+            if record['tag'] != 'RX' or record['text']:
+                return False
+        return False
+
     def live_line_render(self, index, spans, stamp, raw=b''):
         """PSReadLine 打字/退格帧的收敛渲染：整行重写原地替换当前输入行。
 
@@ -1729,18 +1757,19 @@ class Workbench(Preview):
         会让每个按键把整行再打一遍、退格后旧行残留（用户报障）；这里把
         当前输入行记录与视图**原地替换**为帧内容——终端语义。
 
-        槽位生命周期：首个打字帧追加记录并登记；后续帧原地替换（要求槽位
-        仍是最后一条记录，否则降级为新槽位）；普通路径新记录（提示符/输出/
-        错误，receive_text 中）或断线重连即关闭槽位。records 原地同步更新，
-        rebuild_view/暂停恢复重放自然收敛；HEX/暂停/RX 隐藏时只更新 records
-        不做视图手术；持续日志按帧写入（保留逐帧审计轨迹）。帧为空（纯
-        标记块）不会到达此路径（frames 仅收录带文本的闭合帧，悬挂渲染
-        亦要求 live_chars 非空）。
+        槽位生命周期：首个**闭合**打字帧追加记录并登记（帧未闭合前的分片
+        只由解析器累计、不呈现，因为半帧文本会被同一帧的后续分片再次改写）；
+        后续帧原地替换（要求槽位仍是最后一条有内容的记录，否则降级为新
+        槽位）；普通路径新记录（提示符/输出/错误，receive_text 中）或断线
+        重连即关闭槽位。records 原地同步更新，rebuild_view/暂停恢复重放自然
+        收敛；HEX/暂停/RX 隐藏时只更新 records 不做视图手术；持续日志按帧
+        写入（保留逐帧审计轨迹）。帧为空（纯标记块）不会到达此路径
+        （frames 仅收录带文本的闭合帧）。
         """
         s = self.sessions[index]
         slot = s.get('live_line_record')
         text = ''.join(value for value, _ in spans)
-        if slot is not None and s['records'] and s['records'][-1] is slot:
+        if slot is not None and self.live_slot_is_tail(s, slot):
             old_len = len(slot['text'])
             slot['text'] = text
             slot['spans'] = list(spans)

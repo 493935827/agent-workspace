@@ -293,11 +293,11 @@ class ConptyRenderGuiTests(unittest.TestCase):
         window.receive(index, b'\x08', datetime.now())
         self.assertIn('ab', view.toPlainText(), 'positioning_seen 后 \\x08 不得擦除历史行')
         self.assertIn('ab', self.rx_text(s))
-        # 控制字符仍从显示文本剔除；HEX 呈现用的 raw 字节不变。
+        # 控制字符仍从显示文本剔除；HEX 呈现仍保留控制字节的 raw 审计（见
+        # test_g5_control_only_chunk_keeps_raw_in_hex_mode）。纯控制批次不再
+        # 追加空记录，视图中也无字符可擦除。
         self.assertNotIn('\x08', view.toPlainText())
         self.assertNotIn('\x08', self.rx_text(s))
-        raw_records = [r for r in s['records'] if r['tag'] == 'RX' and r['raw'] == b'\x08']
-        self.assertTrue(raw_records)
 
     def test_g2_del_marker_after_positioning_does_not_erase_history(self):
         window = self.make_window()
@@ -382,21 +382,97 @@ class ConptyRenderGuiTests(unittest.TestCase):
                          '旧输入行定稿后不再被后续帧改写')
 
     def test_g5_split_frame_converges_across_chunks(self):
-        """帧被传输拆断（分包）：悬挂文本进槽位，闭合后原地收敛，不叠加。"""
+        """帧被传输拆断（分包）：只呈现已收到的完整帧，闭合后原地收敛、不叠加。
+
+        帧内文本分片未闭合时不进槽位——否则同一帧余下的文本分片只能另开
+        新槽追加（长按连发/分片时整行重写退化成逐段叠加）。
+        """
         window = self.make_window()
         index, s = self.open_session(window, service_device='proc://powershell')
         view = window.views[index]
         window.receive(index, PROMPT_X, datetime.now())
         window.receive(index, b'\x1b[?25l\x1b[2;48H\x1b[93mz', datetime.now())
-        self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> z'),
-                        '悬挂文本按已知最优状态渲染（提前显示，不丢字节）')
+        after_open = view.toPlainText()
+        self.assertTrue(after_open.endswith(RX_PREFIX + 'PS D:\\x> '),
+                        '未闭合帧的文本不得提前占用输入行槽位')
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> '], '帧内分片不产生记录')
         window.receive(index, b'q\x1b[39;49m\x1b[0m\x1b[2;50H\x1b[?25h', datetime.now())
         self.assertTrue(view.toPlainText().endswith(RX_PREFIX + 'PS D:\\x> zq'),
-                        '闭合后输入行应收敛，不得把已显示的 z 再叠一遍')
+                        '闭合后整帧原地呈现（跨分片收全，不叠加）')
         rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
         self.assertEqual(rx, ['PS D:\\x> ', 'zq'])
         window.receive(index, FRAME_BS_Z, datetime.now())
         self.assertEqual(self.rx_view(window, index), 'PS D:\\x> z ')
+
+    def test_g5_frame_split_inside_control_sequence_converges(self):
+        """帧内控制序列被拆断（?25l 与光标显示被切成两包）：不叠加、不抛异常。
+
+        分片点落在 CSI 内部时，前半包不会闭合帧——若前半包的文本提前进了
+        槽位，后半包闭合后只能另起一槽，整行重写退化成逐段叠加。
+        """
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, b'\x1b[?25l\x1b[2;48H\x1b[93mzq\x1b[', datetime.now())
+        window.receive(index, b'39;49m\x1b[0m\x1b[2;50H\x1b[?25h', datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', 'zq'], '控制序列拆断也不得叠加')
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> zq')
+
+    def test_g5_long_press_frames_converge_under_fragmentation(self):
+        """长按连发（逐键整行重写）在多包分片下仍收敛为一行（用户报障主诉）。
+
+        真实捕获 %TEMP%\\serial_repro\\longpress\\steps.json：15 个 a 的自动
+        连发按「小片」分片重放。修复前该行显示成 'a' + 'aa' + 'aaa'… 逐段
+        叠加；修复后全程只有一条输入行记录，末行 = 提示符 + 全部按键。
+        """
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        window.receive(index, PROMPT_X, datetime.now())
+        keys = b''
+        for count in range(1, 16):
+            keys += (b'\x1b[?25l\x1b[2;48H\x1b[93m' + b'a' * count
+                     + b'\x1b[39;49m\x1b[0m\x1b[2;%dH\x1b[?25h' % (48 + count))
+        # 每 3 字节一刀：把每帧的控制序列、文本、光标显示都切碎。
+        chunks = [keys[i:i + 3] for i in range(0, len(keys), 3)]
+        for chunk in chunks:
+            window.receive(index, chunk, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['PS D:\\x> ', 'a' * 15],
+                         '分片长按必须收敛为「提示符 + 整行」，不得逐段叠加')
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> ' + 'a' * 15)
+
+    def test_g5_control_only_chunks_neither_append_nor_finalize(self):
+        """帧间纯控制分片（无文本）：不产生空记录、不定稿槽位。
+
+        空记录会把输入行槽位挤离视图尾部，下一次整行重写另开新槽→叠加。
+        """
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, FRAME_Z, datetime.now())
+        baseline = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        window.receive(index, b'\x1b[0m', datetime.now())     # 帧间 SGR 分片
+        window.receive(index, b'\x1b[', datetime.now())       # 被拆断的 CSI 前缀
+        window.receive(index, b'0m', datetime.now())          # 补齐
+        self.assertEqual([r['text'] for r in s['records'] if r['tag'] == 'RX'], baseline,
+                         '纯控制分片不得产生空 RX 记录')
+        self.assertIsNotNone(s.get('live_line_record'), '控制分片不得定稿输入行槽位')
+        window.receive(index, FRAME_ZQ, datetime.now())
+        self.assertEqual(self.rx_view(window, index), 'PS D:\\x> zq',
+                         '夹控制分片后的打字帧仍原地替换同一输入行')
+
+    def test_g5_control_only_chunk_keeps_raw_in_hex_mode(self):
+        """HEX 呈现下纯控制分片仍留 raw 审计记录（raw 模式按字节显示）。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        s['options']['display_mode'] = 'HEX'
+        window.receive(index, PROMPT_X, datetime.now())
+        window.receive(index, b'\x1b[', datetime.now())
+        rx = [r for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx[-1]['text'], '')
+        self.assertEqual(rx[-1]['raw'], b'\x1b[', 'HEX 下控制字节必须可审计')
 
     def test_g5_multi_frame_chunk_converges_to_last(self):
         """多个按键帧合并到同一块（读合并/连击）：终态取最后一帧，不逐帧叠加。"""
