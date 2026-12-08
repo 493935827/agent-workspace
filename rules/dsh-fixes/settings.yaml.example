@@ -1,0 +1,51 @@
+agent-default-model:
+  provider: deepseek
+  model: deepseek-v4-flash
+llm-pi-ai:
+  providers:
+    innostar:
+      displayName: Innostar GLM
+      apiKeyEnv: INNOSTAR_API_KEY
+      api: openai-completions
+      baseURL: http://127.0.0.1:8791/v1
+      # 2026-12-08: the failover proxy already retries the WHOLE candidate chain
+      # inside a 5-minute polling budget (~15 rounds x 3 models x 20s header
+      # timeout). DSH's default normal policy stacks 5 more identical retries on
+      # top, i.e. up to 6 x 5 min of re-sending the same (often 1.1 MB) body -
+      # that compounding is the retry storm behind the 16:19 freeze. Cap it at one
+      # extra attempt so the layer that can switch models owns recovery.
+      retryPolicy:
+        mode: normal
+        maxRetries: 1
+        retryableCodes:
+          - EMPTY_RESPONSE
+          - RATE_LIMIT
+          - SERVER
+          - TIMEOUT
+          - TRANSPORT
+        backoff:
+          initialDelayMs: 2000
+          maxDelayMs: 5000
+          jitterRatio: 0.2
+      models:
+        - id: glm-5.3-flash
+          name: GLM 5.3 Flash
+          contextWindow: 524288
+          maxTokens: 131072
+          input:
+            - text
+            - image
+        - id: glm-5.3
+          name: GLM 5.3
+          contextWindow: 524288
+          maxTokens: 131072
+          input:
+            - text
+    deepseek:
+      apiKeyEnv: DEEPSEEK_API_KEY
+ui-onboarding:
+  welcomeNoticeVersion: 2026-08-13.1
+permission:
+  defaultPreset: danger-full-access
+ui-theme:
+  preference: dark

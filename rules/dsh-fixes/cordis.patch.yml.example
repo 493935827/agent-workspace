@@ -1,0 +1,76 @@
+- insert:
+    - id: rea-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: rea
+        transport: stdio
+        command: C:\Users\E0465\AppData\Local\dsh-offline\node\node-v24.15.0-win-x64\node.exe
+        args:
+          - C:\Users\E0465\AppData\Local\dsh-offline\node\node-v24.15.0-win-x64\node_modules\rea-agents\scripts\rea.mjs
+          - mcp
+        env:
+          GHIDRA_INSTALL_DIR: D:\App\tools\ghidra_12.1.4_PUBLIC
+          JAVA_HOME: D:\App\tools\jdk-21
+          REA_WABT_BIN_DIRECTORY: D:\App\tools\wabt-1.0.42\wabt-1.0.42\bin
+          REA_JADX_MCP_JAR: D:\App\tools\downloads\jadx-headless-mcp-0.7.1-all.jar
+          REA_ADB_PATH: D:\App\tools\platform-tools\adb.exe
+          # 上下文瘦身：input schema 紧凑化 + 关闭 output schema 广播（服务端仍校验结果）
+          # 见 morluto/rea#5861；本机实测 model-visible 773KB -> 191KB
+          REA_MCP_INPUT_SCHEMA_PROFILE: compact
+          REA_MCP_OUTPUT_SCHEMA_PROFILE: off
+
+- insert:
+    # Craft Anything（storytold/craft-anything v0.6.1）：桌面应用同引擎的 MCP server
+    - id: craft-anything-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: craft-anything
+        transport: stdio
+        command: D:\Innostar-ic\Agent\craft-anything\craft-anything-cli.exe
+        args:
+          - mcp
+        env:
+          GHIDRA_INSTALL_DIR: D:\App\tools\ghidra_12.1.4_PUBLIC
+          JAVA_HOME: D:\App\tools\jdk-21
+
+- id: agent-teams
+  # 覆盖 @nanmicoder/dsh-agent-teams 的插件 config：给所有成员 persona 注入
+  # 全局 executionPrompt（members.js: member.executionPrompt || config.executionPrompt）。
+  # 作用：review 类任务自动通过本机 ocr CLI（OpenCodeReview）执行。
+  # 注意：覆盖 config 会整体替换该行 config，bundle 默认值 stateDir/memberProvider
+  # 与 schema 默认值一致（.agent-teams / spawn），故此处可省略。
+  name: "@nanmicoder/dsh-agent-teams"
+  config:
+    executionPrompt: |
+      Code-review duty (any task whose job is reviewing changes, e.g. AgentTeams kind=review quality gates): perform the review through the local `ocr` CLI (OpenCodeReview) in delegation mode; load the `open-code-review-delegate` skill for the full workflow. Minimum steps: run `ocr delegate preview --format json` (add `--from/--to/--commit` as the task specifies, `-b` for business context) and cover every reviewable file; run `ocr delegate rule --format json <paths...>` for the review rules; read diffs with `git --no-pager diff --no-ext-diff --no-textconv --no-color` (untracked files: read directly); then review each file yourself and map the findings into the task contract's verdict/acceptance (structured findings with severity, file, line). Use `ocr review` (OCR's own LLM) only if the user explicitly configured an OCR provider. Do not run `ocr` for tasks that are not reviews.
+
+- id: session-title-llm
+  # 2026-12-07 会话标题请求钉死 deepseek：默认会继承当前会话模型，而 GLM 5.3 /
+  # 5.3-flash 关不掉思考（实测 thinking:disabled、reasoning_effort:none、
+  # chat_template_kwargs、enable_thinking:false 四种写法均无效），64 个输出 token
+  # 被 reasoning_tokens=63 吃光 → content=null + finish_reason=length → DSH
+  # 抛 "Unexpected non-whitespace character after JSON"（PI_AI_ERROR）→ 新会话
+  # 第一句就失败、重开对话照样失败。DeepSeek 适配器对 purpose=session-title
+  # 自动关思考，故标题改走 deepseek。注意：非 insert 的行会整体替换 bundle 的
+  # config（目标词/字节/预算/超时须全部重述；maxTitleBytes 不是本插件字段，勿抄）。
+  name: "@deepseek-ai/dsh-session-title-first-prompt-llm"
+  config:
+    provider: deepseek
+    model: deepseek-v4-flash
+    targetWords: 5
+    targetCjkCharacters: 10
+    maxInputBytes: 4096
+    maxOutputTokens: 128
+    timeoutMs: 60000
+
+- insert:
+    # Chrome DevTools MCP（ChromeDevTools/chrome-devtools-mcp v1.13.0，全局装于 DSH 自带 node 目录）
+    # 控制/检查 Chrome：导航、截图、网络、性能追踪等；默认拉起独立 profile 的本机 Chrome
+    - id: chrome-devtools-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: chrome-devtools
+        transport: stdio
+        command: C:\Users\E0465\AppData\Local\dsh-offline\node\node-v24.15.0-win-x64\node.exe
+        args:
+          - C:\Users\E0465\AppData\Local\dsh-offline\node\node-v24.15.0-win-x64\node_modules\chrome-devtools-mcp\out\Default\gen\src\bin\chrome-devtools-mcp.js
