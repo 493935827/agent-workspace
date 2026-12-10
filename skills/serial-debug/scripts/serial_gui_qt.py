@@ -1601,12 +1601,16 @@ class Workbench(Preview):
         # （提示符/输出）时降级为普通追加，并清掉解析器悬挂状态。
         pending_before = s['ansi'].pending_live_text()
         spans = s['ansi'].feed(text)
-        frames = s['ansi'].consume_line_frames()
+        frames, bases, cursors = s['ansi'].consume_line_frames()
         pending_after = s['ansi'].pending_live_text()
         span_text = ''.join(value for value, _ in spans)
         if frames:
             # 闭合帧文本去掉块首遗留（该帧更早的分片已到达但不呈现）。
             fresh = ''.join(''.join(v for v, _ in f) for f in frames)[len(pending_before):]
+            # 打字行在终端屏幕上的基行 = 帧首个 CUP 的行号；帧收尾 CUP（新
+            # 光标）折到基行的下一行即说明这一行溢出了屏幕宽度（软换行）。
+            if bases and bases[-1]:
+                s['live_line_base_row'] = bases[-1][0]
         else:
             fresh = pending_after[len(pending_before):]
         if (frames or pending_after) and span_text == fresh:
@@ -1616,7 +1620,8 @@ class Workbench(Preview):
             # 一块可含多个闭合帧（连击合并），终态取最后一帧。
             if frames:
                 target = frames[-1]
-                self.live_line_render(index, target, stamp, raw)
+                self.live_line_render(index, target, stamp, raw,
+                                      cursors[-1] if cursors else None)
                 plain = ''.join(value for value, _ in target)
                 s['received'] += plain.count('\n')
                 self.notify_alerts(s, s['alerts'].check(time.monotonic(), plain, received=bool(raw)))
@@ -1659,6 +1664,10 @@ class Workbench(Preview):
             # 成逐段叠加。
             if plain:
                 s['live_line_record'] = None
+                # 新提示符/输出行意味着输入行结束：下一帧的 CUP 行号就是新
+                # 输入行的基行，折行容量也重新推（终端宽度若变过会随之更新）。
+                s['live_line_base_row'] = None
+                s['live_line_capacity'] = None
             self.add_record(index, 'RX', plain, stamp, raw=raw, spans=grouped)
         self.notify_alerts(s, s['alerts'].check(time.monotonic(), plain, received=bool(raw)))
 
@@ -1749,7 +1758,94 @@ class Workbench(Preview):
                 return False
         return False
 
-    def live_line_render(self, index, spans, stamp, raw=b''):
+    @staticmethod
+    def live_cursor_wrapped(s, cursor):
+        """光标是否折到了输入行基行的下一行（软换行）。
+
+        基行 = 帧首个 CUP 的行号（输入行在终端屏幕上的可视起点）；收尾 CUP
+        的行号大于它即说明光标绕回了下一行。基行未知（会话看不到 CUP 行号）
+        时无法判定，按未折行处理。
+        """
+        base = s.get('live_line_base_row')
+        return bool(base) and bool(cursor) and cursor[0] > base
+
+    def live_line_wrap(self, index, text, cursor):
+        """软换行意图：输入行溢出屏幕宽度后，拆成「基行 + 续写行」显示。
+
+        终端里 CUP 不折行，但「整行重写 + 收尾光标折到下一行」是终端自己的
+        说法：这一行溢出了屏幕宽度。只把折行前那一段留在输入行、把其余
+        字符折到下一行——每个按键都把整行重绘一遍，若把重绘文本原样当
+        可见文本显示，折行前那些已作废的中间态就堆在行首/行尾，输入超过
+        屏幕宽度后越按越乱（用户报障「输入超过显示范围时换行出现问题」）。
+
+        基行容量（折行前基行上能放的字符数）按光标列反推：PSReadLine 的
+        重绘文本跨折行点连续排布、**没有**折行边界的中间 CUP（2026-12-12
+        真实捕获证实），光标紧跟最后一个字符落在续写行第 c 列时，续写行上
+        已有 c-1 个字符，故 容量 = len(text) - c + 1。真实捕获（120 列屏、
+        行首第 56 列）逐帧验证：121-57+1 = 120-56+1 = 126-62+1 = 65 ✓。
+
+        容量在首个折行帧学到后记在会话上，沿用到这行结束（之后的光标不一定
+        紧跟末字符——退格帧光标停在补位空格上，算式会差一；多次折行的帧也
+        推不出）。纯 ASCII 严格成立；等宽中文按单元格计，切分点可能偏移，
+        但每帧都重新整行替换，只影响切分位置、不破坏收敛。
+
+        返回 (基行文本, 续写行文本, 续写行起始列)；不折行返回 None。
+        """
+        s = self.sessions[index]
+        if not self.live_cursor_wrapped(s, cursor) or not text:
+            return None
+        capacity = s.get('live_line_capacity')
+        if not capacity and cursor[0] == s.get('live_line_base_row', 0) + 1:
+            capacity = len(text) - cursor[1] + 1
+            if 1 <= capacity < len(text):
+                s['live_line_capacity'] = capacity
+            else:
+                capacity = None
+        if not capacity or len(text) <= capacity:
+            return None
+        return text[:capacity], text[capacity:], cursor[1]
+
+    @staticmethod
+    def cut_spans(spans, head):
+        """在字符偏移 head 处插入一个换行（折行点），其余 span 原样保留。
+
+        换行必须嵌在 span 文本内部而不是独立成段：append_record 会把行首的
+        纯换行段当空行滤掉、给换行后的内容另起带前缀的行——嵌入单段才能
+        让折行后的内容按既有行模型渲染。
+        """
+        result, seen, cut = [], 0, False
+        for text, style in spans:
+            start = seen
+            seen += len(text)
+            if cut or seen < head:
+                result.append((text, style))
+            elif seen == head:
+                result.append((text + '\n', style))
+                cut = True
+            else:
+                take = head - start
+                result.append((text[:take] + '\n' + text[take:], style))
+                cut = True
+        return result
+
+    def slot_rendered_len(self, s, slot):
+        """槽位记录在视图里占的字符数（原地替换的擦除量）。
+
+        含折行后每一续写行的行首前缀（时间戳 + 标签 + 间隔）——append_record
+        对换行后的每个新行都会插入前缀，擦除量必须与之对账，否则每帧残留
+        几个字符，折行行会越叠越长。
+        """
+        text = slot['text']
+        extra = text.count('\n')
+        if not extra:
+            return len(text)
+        o = s['options']
+        prefix = 7  # f"{'RX':<5}  "
+        if o['timestamps']:
+            prefix += len(timestamp(slot['stamp'], o['time_format'])) + 2
+        return len(text) + extra * prefix
+
+    def live_line_render(self, index, spans, stamp, raw=b'', cursor=None):
         """PSReadLine 打字/退格帧的收敛渲染：整行重写原地替换当前输入行。
 
         打字帧以光标隐藏/显示（?25l..?25h）成对包裹、帧内无换行、文本为
@@ -1765,32 +1861,49 @@ class Workbench(Preview):
         收敛；HEX/暂停/RX 隐藏时只更新 records 不做视图手术；持续日志按帧
         写入（保留逐帧审计轨迹）。帧为空（纯标记块）不会到达此路径
         （frames 仅收录带文本的闭合帧）。
+
+        折行（收尾光标折到基行下一行，见 live_line_wrap）：帧文本在折行点
+        拆成「基行部分 + \\n + 续写行部分」，spans 在同一偏移处切开（换行
+        嵌入 span）；视图、持续日志与重放都按行显示。退格把光标收回基行后
+        wrap 变 None，走普通替换路径自然回到单行。
         """
         s = self.sessions[index]
         slot = s.get('live_line_record')
         text = ''.join(value for value, _ in spans)
+        wrap = self.live_line_wrap(index, text, cursor)
+        if wrap:
+            split, rest, _ = wrap
+            rendered = split + '\n' + rest
+            rendered_spans = self.cut_spans(spans, len(split))
+        else:
+            rendered, rendered_spans = text, list(spans)
         if slot is not None and self.live_slot_is_tail(s, slot):
-            old_len = len(slot['text'])
-            slot['text'] = text
-            slot['spans'] = list(spans)
+            old_len = self.slot_rendered_len(s, slot)
+            slot['text'] = rendered
+            slot['spans'] = rendered_spans
             slot['raw'] = raw
             slot['stamp'] = stamp
-            if (not s['options']['paused'] and s['options']['display_mode'] != 'HEX'
-                    and self.visible_record(s, 'RX')):
-                self.erase_view(index, old_len)
-                self.append_record(index, slot)
-            if s['log_file']:
-                try:
-                    value, s['file_line_start'] = self.format_file(
-                        [slot], s['file_options'], s['file_line_start'])
-                    s['log_file'].write(value)
-                    s['log_file'].flush()
-                except OSError as exc:
-                    self.stop_logging(index)
-                    self.report_error(f'持续日志写入失败：{exc}')
+            self.refresh_slot(index, slot, old_len)
             return
-        self.add_record(index, 'RX', text, stamp, raw=raw, spans=list(spans))
+        self.add_record(index, 'RX', rendered, stamp, raw=raw, spans=rendered_spans)
         s['live_line_record'] = s['records'][-1]
+
+    def refresh_slot(self, index, slot, old_visible):
+        """槽位记录原地改写后的收尾：视图手术（若可见）+ 持续日志 + 滚动。"""
+        s = self.sessions[index]
+        if (not s['options']['paused'] and s['options']['display_mode'] != 'HEX'
+                and self.visible_record(s, 'RX')):
+            self.erase_view(index, old_visible)
+            self.append_record(index, slot)
+        if s['log_file']:
+            try:
+                value, s['file_line_start'] = self.format_file(
+                    [slot], s['file_options'], s['file_line_start'])
+                s['log_file'].write(value)
+                s['log_file'].flush()
+            except OSError as exc:
+                self.stop_logging(index)
+                self.report_error(f'持续日志写入失败：{exc}')
 
     def write_payload(self, s, payload, shown, token=None):
         if s['state'] != 'connected' or not s.get('worker') or s['worker'].stopped.is_set():

@@ -26,6 +26,16 @@ class AnsiLogParser:
         self.live_open = False
         self.live_chars = []
         self.line_frames = []
+        # 活行帧的定位（CUP 行列，1 起；None = 本帧没有定位序列）：
+        # live_base 是**首个**定位——整行重写的起点，也就是这一行在终端屏幕
+        # 上的基行；live_cursor 是**最后一个**定位——帧收尾处的新光标。
+        # PSReadLine 的帧里除了重绘起点还会先重画窗口提示符，所以两者都要，
+        # 不能只看某一个。光标越过右边距时收尾定位会折到基行的下一行
+        # （120 列终端里 30;120H 之后是 31;1H），会话层据此判定软换行。
+        self.live_base = None
+        self.live_cursor = None
+        self.line_frame_bases = []
+        self.line_frame_cursors = []
 
     @classmethod
     def indexed_color(cls, value):
@@ -130,11 +140,23 @@ class AnsiLogParser:
                             if char == "l":
                                 self.live_open = True
                                 self.live_chars = []
+                                self.live_base = None
+                                self.live_cursor = None
                             elif char == "h" and self.live_open:
                                 self.live_open = False
                                 if self.live_chars:
                                     self.line_frames.append(self._group_live())
+                                    self.line_frame_bases.append(self.live_base)
+                                    self.line_frame_cursors.append(self.live_cursor)
                                 self.live_chars = []
+                                self.live_base = None
+                                self.live_cursor = None
+                        elif self.live_open and char in "Hf":
+                            position = self._cup_position()
+                            if position:
+                                if self.live_base is None:
+                                    self.live_base = position
+                                self.live_cursor = position
                     self.state = "text"
                     self.sequence = ""
                 elif char == "\x1b":
@@ -151,14 +173,12 @@ class AnsiLogParser:
             elif char == "\r":
                 if self.live_open:
                     # 帧内出现回车（回车提交/输出帧）即不再是打字重绘帧。
-                    self.live_open = False
-                    self.live_chars = []
+                    self._drop_live()
                 buffer.append("\n")
                 self.last_cr = True
             elif char == "\n":
                 if self.live_open:
-                    self.live_open = False
-                    self.live_chars = []
+                    self._drop_live()
                 if not self.last_cr:
                     buffer.append(char)
                 self.last_cr = False
@@ -185,6 +205,25 @@ class AnsiLogParser:
                 grouped.append([char, style])
         return tuple((text, tuple(style)) for text, style in grouped)
 
+    def _cup_position(self):
+        """刚终结的 CSI 若是 CUP（光标绝对定位），返回其 (行, 列)，从 1 起。
+
+        `CSI row;col H` 与 `CSI row;col f` 同义；其余终结符/参数形态返回
+        None（帧内其它定位如 CHA/EL 不影响光标所在行）。
+        """
+        parts = self.sequence.split(";")
+        if len(parts) != 2 or not all(part.isdigit() for part in parts):
+            return None
+        row, column = (max(1, int(part or 1)) for part in parts)
+        return row, column
+
+    def _drop_live(self):
+        """End the live-line bracket without emitting a frame (frame broken by a break)."""
+        self.live_open = False
+        self.live_chars = []
+        self.live_base = None
+        self.live_cursor = None
+
     def consume_line_frames(self):
         """Return and clear the live-line frames closed so far, in order.
 
@@ -194,9 +233,20 @@ class AnsiLogParser:
         text is the line after deletion plus one pad space). One feed may close
         several frames (coalesced keystrokes) and one frame may span several
         feeds (transport fragmentation); each closed frame is reported once.
+
+        Returns `(frames, bases, cursors)`: `bases[i]`/`cursors[i]` are frame
+        i's first and last absolute cursor positions (CUP row/col, 1-based),
+        or None when the frame carried no positioning. The session layer
+        reads the wrap intent from the two: a last position on a lower screen
+        row than the first means the input line overflowed the terminal
+        width (PSReadLine repaints flow across the wrap with no intermediate
+        CUP — verified against a real 120-column capture). See
+        live_line_wrap / live_cursor_wrapped in serial_gui_qt.
         """
         frames, self.line_frames = self.line_frames, []
-        return frames
+        bases, self.line_frame_bases = self.line_frame_bases, []
+        cursors, self.line_frame_cursors = self.line_frame_cursors, []
+        return frames, bases, cursors
 
     def pending_live_spans(self):
         """Grouped spans of the printable text inside a still-open bracket."""
@@ -214,8 +264,7 @@ class AnsiLogParser:
         path): the still-open bracket's text is displayed, so letting a later
         orphan ?25h close it into a frame would render the text a second time.
         """
-        self.live_open = False
-        self.live_chars = []
+        self._drop_live()
 
 
 class AlertMonitor:

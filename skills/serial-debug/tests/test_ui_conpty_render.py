@@ -125,14 +125,35 @@ class LiveFrameTests(unittest.TestCase):
         return parser
 
     def frame_texts(self, parser):
-        return [''.join(value for value, _ in spans) for spans in parser.consume_line_frames()]
+        frames, _, _ = parser.consume_line_frames()
+        return [''.join(value for value, _ in spans) for spans in frames]
 
     def test_frame_detected_with_styled_spans(self):
         parser = self.feed(FRAME_Z)
-        frames = parser.consume_line_frames()
+        frames, _, _ = parser.consume_line_frames()
         self.assertEqual(len(frames), 1)
         self.assertEqual(''.join(value for value, _ in frames[0]), 'z')
         self.assertEqual(frames[0][0][1][0], '#ffff00', '帧内 SGR 应进入活行帧样式')
+
+    def test_frame_base_and_cursor_capture_first_and_last_cup(self):
+        """折行判定要两个定位：基行取帧首个 CUP，光标取帧末个 CUP。
+
+        真实 PSReadLine 帧会在重绘起点前先重画窗口提示符（帧内两个 CUP），
+        只看其中一个会把基行取成光标行、永远判不出折行。折行判定用两者的
+        行号差（收尾 CUP 折到下一行 = 软换行），容量按光标列反推。
+        """
+        parser = self.feed(PROMPT_X, FRAME_Z, FRAME_ZQ)
+        _, bases, cursors = parser.consume_line_frames()
+        self.assertEqual(bases, [(2, 48), (2, 48)])
+        self.assertEqual(cursors, [(2, 49), (2, 50)])
+        # 真实捕获形状：文本跨折行点连续排布（无中间 CUP），收尾 CUP 折到
+        # 下一行——基行仍是首个 CUP，光标仍是末个 CUP。
+        frame = (b'\x1b[?25l\x1b[30;56H\x1b[93m' + b'x' * 65 + b'\x1b[39;49m'
+                 b'\x1b[0m\x1b[31;20H\x1b[?25h')
+        parser = self.feed(frame)
+        _, bases, cursors = parser.consume_line_frames()
+        self.assertEqual(bases, [(30, 56)], '基行 = 首个 CUP 的行')
+        self.assertEqual(cursors, [(31, 20)], '光标 = 收尾 CUP（已折到下一行）')
 
     def test_consecutive_frames_and_exhaustion(self):
         parser = self.feed(FRAME_Z)
@@ -557,6 +578,114 @@ class ConptyRenderGuiTests(unittest.TestCase):
         self.assertIn('line one', text)
         self.assertIn('line two', text)
         self.assertNotIn('\x1b', text)
+
+    # ---- G6 软换行（输入超过屏幕宽度）-------------------------------------
+
+    def wrap_frames(self, text, base_row=29, prompt_col=20, width=30, prompt='> '):
+        """按 2026-12-12 真实捕获的帧语法逐键生成整行重写帧。
+
+        捕获（120 列 ConPTY + PSReadLine，输入 138 字符的
+        `Write-Output ('--…')`）：每次按键一个帧，`?25l` + CUP 到基行行首 +
+        整行重写 + CUP 到新光标列 + `?25h`。关键事实：重绘文本**跨折行点
+        连续排布、没有折行边界的中间 CUP**（终端自己折行），光标越过屏幕
+        宽度后收尾 CUP 落到基行的下一行。这里在 30 列窄屏上逐键照抄。
+        返回 (帧字节流, 各帧光标)。
+        """
+        chunks, cursors = [], []
+        start = prompt_col - 1               # 行首在 0 起屏幕偏移里的位置
+        for index in range(1, len(text) + 1):
+            line = prompt + text[:index]
+            offset = start + len(line)       # 光标 0 起屏幕偏移（紧跟末字符）
+            column, row = offset % width, base_row + offset // width
+            frame = (b'\x1b[?25l\x1b[%d;%dH\x1b[93m' % (base_row, prompt_col)
+                     + line.encode('utf-8') + b'\x1b[39;49m\x1b[0m')
+            frame += b'\x1b[%d;%dH\x1b[?25h' % (row, column + 1)
+            chunks.append(frame)
+            cursors.append((row, column + 1))
+        return b''.join(chunks), cursors
+
+    def frame_chunks(self, stream):
+        """按 `?25h` 收尾帧边界重新切分生成流（帧内再分片用）。"""
+        parts = stream.split(b'\x1b[?25h')
+        return [part + b'\x1b[?25h' for part in parts[:-1]]
+
+    def test_g6_wrapped_input_splits_at_the_screen_edge(self):
+        """输入超过一屏宽度：输入行折成两行，续写行从一列开始（用户报障）。
+
+        30 列屏上提示符占第 20–21 列：基行放得下 9 个 x（第 10 个起溢出）。
+        修复前：折行后的整行重写把「本行全部已键入字符」原样当可见文本，
+        输入行的行首/行尾堆出成串作废的中间态；修复后基行只剩一屏内容、
+        其余折到续写行（容量按光标列反推 = 11，真实捕获 65 同款算式）。
+        """
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        text = 'x' * 40          # 提示符 2 + 文本 40 > 30（测试用窄屏宽度）
+        stream, cursors = self.wrap_frames(text, width=30)
+        # 按帧边界分片（帧内再用 7 字节一刀）：真实传输的切点不会落进单个
+        # 帧的中部，但解码器可能拿到半帧，两种都要收敛。
+        for frame in self.frame_chunks(stream):
+            for start in range(0, len(frame), 7):
+                window.receive(index, frame[start:start + 7], datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['> ' + 'x' * 9 + '\n' + 'x' * 31],
+                         '折行后基行只显示一屏内容，其余折到续写行')
+        self.assertEqual(self.rx_view(window, index), '> ' + 'x' * 9 + '\n' + 'x' * 31)
+
+    def test_g6_backspace_back_into_the_base_row_undoes_the_wrap(self):
+        """折行后逐键退格、光标回到基行：续写行消失，输入行回到单行。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        window.receive(index, self.wrap_frames('x' * 12, width=30)[0], datetime.now())
+        self.assertIn('\n', s['records'][-1]['text'], '先折行')
+        # 退格帧（真实语法）：整行重写为「删除后的行 + 补位空格」，光标停在
+        # 被删字符的位置（补位空格上）。从 12 个 x 退到 8 个：光标回到基行。
+        backspaces = b''
+        for count in range(12, 8, -1):
+            line = b'> ' + b'x' * (count - 1)
+            cursor_offset = 19 + count + 1            # 光标 0 起（停在补位格上）
+            backspaces += (b'\x1b[?25l\x1b[29;20H\x1b[93m' + line + b' \x1b[39;49m\x1b[0m'
+                           b'\x1b[%d;%dH\x1b[?25h' % (29 + cursor_offset // 30,
+                                                      cursor_offset % 30 + 1))
+        window.receive(index, backspaces, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['> ' + 'x' * 8 + ' '],
+                         '光标回到基行即撤销续写行（补位空格按 G5 语义保留）')
+        self.assertEqual(self.rx_view(window, index), '> ' + 'x' * 8 + ' ')
+
+    def test_g6_cursor_wrap_without_text_spill_renders_single_line(self):
+        """光标折到下一行但文本恰放满基行（第 9 个 x）：不拆行、不误判。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        stream, _ = self.wrap_frames('x' * 9, width=30)
+        window.receive(index, stream, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['> ' + 'x' * 9],
+                         '文本仍在基行上（光标折行但无溢出字符）时保持单行')
+        self.assertIsNone(s.get('live_line_capacity'), '没有真实溢出不得缓存容量')
+
+    def test_g6_unwrapped_input_keeps_single_slot(self):
+        """折行判定用的 CUP 可往返：同一行上普通输入不受影响、不折行。"""
+        window = self.make_window()
+        index, s = self.open_session(window, service_device='proc://powershell')
+        stream, cursors = self.wrap_frames('abcdefgh', width=30)
+        window.receive(index, stream, datetime.now())
+        rx = [r['text'] for r in s['records'] if r['tag'] == 'RX']
+        self.assertEqual(rx, ['> abcdefgh'])
+        self.assertIsNone(s.get('live_line_capacity'), '未折行的行不缓存容量')
+
+
+class WrappedUnitTests(unittest.TestCase):
+    """软换行的纯函数面：折行判定（基行/光标行号差）。"""
+
+    def test_cursor_wrapped_only_when_base_row_known(self):
+        from serial_gui_qt import Workbench
+        s = {}
+        self.assertFalse(Workbench.live_cursor_wrapped(s, (30, 5)),
+                         '基行未知时不折行（无 CUP 行号的设备保持原样）')
+        s['live_line_base_row'] = 29
+        self.assertTrue(Workbench.live_cursor_wrapped(s, (30, 5)))
+        self.assertFalse(Workbench.live_cursor_wrapped(s, (29, 120)))
+        self.assertFalse(Workbench.live_cursor_wrapped(s, None))
 
 
 if __name__ == '__main__':
