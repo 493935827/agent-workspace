@@ -206,6 +206,12 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 - 每个修复必须带回归用例（自动优先；不可自动化的写入第 6 节对应项并注明）。先例：B5（31 秒空闲通道自愈，修复前红/修复后绿的 31 秒复现脚本）。
 - 用例矩阵中"待补"项在对应组件下一次改动时优先转自动。
 
+### 7.1 历史 bug 突变基线（批次 b-20261211-histbug-mutation，2026-12-11）
+
+- 基准方法：历史缺陷逐条编码为「可逆突变配方」（find=HEAD 修复态唯一片段 → replace=历史缺陷态），runner 临时施加并字节级恢复；突变态 ≥1 项定向测试红即 **killed**（测试找到了该 bug），全绿 = survivor（测试缺口），超时/失效 = timeout/blocked（不算 killed）。
+- 复跑（仓库根目录起，pytest 子进程 cwd=技能根）：`cd skills\serial-debug` 后执行 `$env:QT_QPA_PLATFORM='offscreen'; .venv\Scripts\python.exe tests\mutation\run_mutation.py --all`。
+- 用法/判定语义/安全协议/匹配链规则见 `tests/mutation/README.md`；最近跑批判定明细（终态 HB 17/17 + PILOT 2/2 killed、无 survivor）见 `docs/batches/b-20261211-histbug-mutation/mutation-report.md`（机器可读同目录 mutation-results.json）。
+
 ## 8. 当前已知未验收项（与 progress.md 对齐）
 
 1. 设备级 RX 应答往返（B6 / L3-1）——已具备 COM6 板条件。

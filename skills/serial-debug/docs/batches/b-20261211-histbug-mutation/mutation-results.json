@@ -1,0 +1,655 @@
+{
+  "schema": "b-20261211-histbug-mutation/mutation-results v1",
+  "generated_at": "2026-12-11T11:31:50+00:00",
+  "environment": {
+    "python_version": "3.12.14",
+    "pytest_version": "pytest 9.1.1",
+    "started_at": "2026-12-11T11:31:50+00:00",
+    "finished_at": "2026-12-11T11:33:10+00:00",
+    "total_duration_s": 80.031
+  },
+  "runner": {
+    "python": "D:\\App\\agent-workspace\\skills\\serial-debug\\.venv\\Scripts\\python.exe",
+    "cwd": "D:\\App\\agent-workspace\\skills\\serial-debug",
+    "timeout_s": 300.0,
+    "pytest_base_args": [
+      "-q",
+      "--tb=short",
+      "-rf"
+    ],
+    "pytest_extra_args": [],
+    "env": {
+      "QT_QPA_PLATFORM": "offscreen"
+    }
+  },
+  "selection": {
+    "mode": "all",
+    "bug_ids": [],
+    "components": [],
+    "mutants": [
+      "HB-01",
+      "HB-02",
+      "HB-03",
+      "HB-04",
+      "HB-05",
+      "HB-06",
+      "HB-07",
+      "HB-08",
+      "HB-09",
+      "HB-10",
+      "HB-11",
+      "HB-12",
+      "HB-13",
+      "HB-14",
+      "HB-15",
+      "HB-16",
+      "HB-17",
+      "PILOT-01",
+      "PILOT-02"
+    ]
+  },
+  "guard": {
+    "product_code_pristine": true,
+    "targets_pristine": true,
+    "pre_run_porcelain_entries": 21
+  },
+  "mutants": [
+    {
+      "id": "HB-01",
+      "component": "gui",
+      "title": "G5：PSReadLine 活行帧逐帧叠加不收敛（应整行原地替换）",
+      "fix_commit": "f364559",
+      "target_tests": [
+        "tests/test_ui_conpty_render.py::LiveFrameTests::test_frame_detected_with_styled_spans",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_typing_converges_to_single_line",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_backspace_converges_and_removes_old_line"
+      ],
+      "known_cover": "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_typing_converges_to_single_line",
+      "applied_files": [
+        "scripts/serial_common.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.375,
+      "failed_tests": [
+        "tests/test_ui_conpty_render.py::LiveFrameTests::test_frame_detected_with_styled_spans",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_typing_converges_to_single_line",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_backspace_converges_and_removes_old_line"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-02",
+      "component": "gui",
+      "title": "长按/分包：未闭合帧提前定稿槽位 + 纯控制分片追加空 RX 记录",
+      "fix_commit": "ded3545",
+      "target_tests": [
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_control_only_chunks_neither_append_nor_finalize",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_long_press_frames_converge_under_fragmentation",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_split_frame_converges_across_chunks"
+      ],
+      "known_cover": "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_long_press_frames_converge_under_fragmentation",
+      "applied_files": [
+        "scripts/serial_gui_qt.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.734,
+      "failed_tests": [
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_control_only_chunks_neither_append_nor_finalize",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_long_press_frames_converge_under_fragmentation",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_split_frame_converges_across_chunks"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-03",
+      "component": "gui",
+      "title": "输入行软换行：基行容量公式/折行点拆分/擦除量对账缺失",
+      "fix_commit": "769e49c",
+      "target_tests": [
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_wrapped_input_splits_at_the_screen_edge",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_backspace_back_into_the_base_row_undoes_the_wrap"
+      ],
+      "known_cover": "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_wrapped_input_splits_at_the_screen_edge",
+      "applied_files": [
+        "scripts/serial_gui_qt.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.359,
+      "failed_tests": [
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_wrapped_input_splits_at_the_screen_edge",
+        "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_backspace_back_into_the_base_row_undoes_the_wrap"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-04",
+      "component": "gui",
+      "title": "直发退格未按端点分发（proc:// 会话应发 \\x7f 单删）",
+      "fix_commit": "9089186",
+      "target_tests": [
+        "tests/test_ui_direct_arrows.py::DirectBackspaceEndpointTests"
+      ],
+      "known_cover": "tests/test_ui_direct_arrows.py::DirectBackspaceEndpointTests::test_backspace_is_del_byte_on_proc_sessions",
+      "applied_files": [
+        "scripts/serial_gui_qt.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.234,
+      "failed_tests": [
+        "tests/test_ui_direct_arrows.py::DirectBackspaceEndpointTests::test_backspace_is_del_byte_on_proc_sessions"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-05",
+      "component": "gui",
+      "title": "ANSI 内容色浅色主题不可读（legible_foreground 按实际背景保底）",
+      "fix_commit": "ca690e4",
+      "target_tests": [
+        "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_bright_yellow_body_is_readable_in_light_theme",
+        "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_dark_standard_green_is_readable_in_dark_theme"
+      ],
+      "known_cover": "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_bright_yellow_body_is_readable_in_light_theme",
+      "applied_files": [
+        "scripts/serial_gui_qt.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 2.329,
+      "failed_tests": [
+        "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_bright_yellow_body_is_readable_in_light_theme",
+        "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_dark_standard_green_is_readable_in_dark_theme"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-06",
+      "component": "gui",
+      "title": "直发 ←/→ 把 ESC[D/C 发给设备致回显输入行被擦（应仅本地移动光标）",
+      "fix_commit": "476f765",
+      "target_tests": [
+        "tests/test_ui_direct_arrows.py::DirectArrowTests::test_left_right_are_never_transmitted",
+        "tests/test_ui_direct_arrows.py::DirectArrowTests::test_typed_line_survives_arrow_keys"
+      ],
+      "known_cover": "tests/test_ui_direct_arrows.py::DirectArrowTests::test_left_right_are_never_transmitted",
+      "applied_files": [
+        "scripts/serial_gui_qt.py",
+        "scripts/serial_gui_qt_prototype.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.281,
+      "failed_tests": [
+        "tests/test_ui_direct_arrows.py::DirectArrowTests::test_left_right_are_never_transmitted",
+        "tests/test_ui_direct_arrows.py::DirectArrowTests::test_typed_line_survives_arrow_keys"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-07",
+      "component": "gui",
+      "title": "标题栏拖拽死区（QMenuBar 铺宽 + 标签行空白不可拖）",
+      "fix_commit": "998c023",
+      "target_tests": [
+        "tests/test_ui_titlebar_drag.py::TitleBarDragTests::test_hb07_menubar_blank_area_routes_press_to_window_move"
+      ],
+      "known_cover": "tests/test_ui_titlebar_drag.py::TitleBarDragTests::test_hb07_menubar_blank_area_routes_press_to_window_move",
+      "applied_files": [
+        "scripts/serial_gui_qt_prototype.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.032,
+      "failed_tests": [
+        "tests/test_ui_titlebar_drag.py::TitleBarDragTests::test_hb07_menubar_blank_area_routes_press_to_window_move"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-08",
+      "component": "gui",
+      "title": "rerender 按渲染选项指纹跳过未变化会话 + find 防抖 200ms（性能回归）",
+      "fix_commit": "1ea8473",
+      "target_tests": [
+        "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_search_does_not_rescan_per_received_record",
+        "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_switch_with_full_buffer_stays_interactive"
+      ],
+      "known_cover": "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_search_does_not_rescan_per_received_record",
+      "applied_files": [
+        "scripts/serial_gui_qt.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 3.703,
+      "failed_tests": [
+        "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_search_does_not_rescan_per_received_record",
+        "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_switch_with_full_buffer_stays_interactive"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-09",
+      "component": "bridge",
+      "title": "connect 退格 auto 未按端点选字节（proc 应发 \\x7f）",
+      "fix_commit": "fe65ff1",
+      "target_tests": [
+        "tests/test_shared_serial_bridge.py::RunConnectContractTests::test_backspace_auto_selects_del_for_process_endpoints"
+      ],
+      "known_cover": "tests/test_shared_serial_bridge.py::RunConnectContractTests::test_backspace_auto_selects_del_for_process_endpoints",
+      "applied_files": [
+        "scripts/shared_serial_bridge.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 0.75,
+      "failed_tests": [
+        "tests/test_shared_serial_bridge.py::RunConnectContractTests::test_backspace_auto_selects_del_for_process_endpoints"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-10",
+      "component": "service",
+      "title": "被动扫描不等 reader 停车，并发 device.read",
+      "fix_commit": "403cb92",
+      "target_tests": [
+        "tests/test_serial_service.py::ReaderRobustnessTests::test_scan_reads_exclusively_never_concurrent_with_reader"
+      ],
+      "known_cover": "tests/test_serial_service.py::ReaderRobustnessTests::test_scan_reads_exclusively_never_concurrent_with_reader",
+      "applied_files": [
+        "scripts/serial_service.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.297,
+      "failed_tests": [
+        "tests/test_serial_service.py::ReaderRobustnessTests::test_scan_reads_exclusively_never_concurrent_with_reader"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-11",
+      "component": "service",
+      "title": "call 通道死亡后不自愈重建（空闲会话假在线）",
+      "fix_commit": "c6c3afa",
+      "target_tests": [
+        "tests/test_serial_service.py::ServiceTests::test_call_channel_rebuilds_after_transport_death"
+      ],
+      "known_cover": "tests/test_serial_service.py::ServiceTests::test_call_channel_rebuilds_after_transport_death",
+      "applied_files": [
+        "scripts/serial_client.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.0,
+      "failed_tests": [
+        "tests/test_serial_service.py::ServiceTests::test_call_channel_rebuilds_after_transport_death"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-12",
+      "component": "bridge",
+      "title": "send 空回应静默谎报成功（应 exit 3）",
+      "fix_commit": "184abcd",
+      "target_tests": [
+        "tests/test_shared_serial_bridge.py::RunSendResponseContractTests::test_silent_device_returns_exit_3_with_warning"
+      ],
+      "known_cover": "tests/test_shared_serial_bridge.py::RunSendResponseContractTests::test_silent_device_returns_exit_3_with_warning",
+      "applied_files": [
+        "scripts/shared_serial_bridge.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.063,
+      "failed_tests": [
+        "tests/test_shared_serial_bridge.py::RunSendResponseContractTests::test_silent_device_returns_exit_3_with_warning"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-13",
+      "component": "service",
+      "title": "takeover 不先中止在跑的波特率扫描",
+      "fix_commit": "367aed4",
+      "target_tests": [
+        "tests/test_serial_service.py::ServiceTests::test_agent_takeover_during_baud_scan_aborts_scan_first"
+      ],
+      "known_cover": "tests/test_serial_service.py::ServiceTests::test_agent_takeover_during_baud_scan_aborts_scan_first",
+      "applied_files": [
+        "scripts/serial_service.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.453,
+      "failed_tests": [
+        "tests/test_serial_service.py::ServiceTests::test_agent_takeover_during_baud_scan_aborts_scan_first"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-14",
+      "component": "service",
+      "title": "设备消失后挂起的扫描请求不清空",
+      "fix_commit": "5bd9670",
+      "target_tests": [
+        "tests/test_serial_service.py::AutoBaudTests::test_device_loss_drops_pending_scan_request"
+      ],
+      "known_cover": "tests/test_serial_service.py::AutoBaudTests::test_device_loss_drops_pending_scan_request",
+      "applied_files": [
+        "scripts/serial_service.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 4.297,
+      "failed_tests": [
+        "tests/test_serial_service.py::AutoBaudTests::test_device_loss_drops_pending_scan_request"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-15",
+      "component": "bridge",
+      "title": "RX 乱码不触发自动重扫（监视喂入缺失）",
+      "fix_commit": "af63f9c",
+      "target_tests": [
+        "tests/test_serial_service.py::AutoBaudTests::test_auto_scan_switches_baud_on_sustained_garbage_without_writing"
+      ],
+      "known_cover": "tests/test_serial_service.py::AutoBaudTests::test_auto_scan_switches_baud_on_sustained_garbage_without_writing",
+      "applied_files": [
+        "scripts/serial_service.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 6.75,
+      "failed_tests": [
+        "tests/test_serial_service.py::AutoBaudTests::test_auto_scan_switches_baud_on_sustained_garbage_without_writing"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-16",
+      "component": "bridge",
+      "title": "proc:// 行纪律不做 CR→CRLF 归一",
+      "fix_commit": "a60480c",
+      "target_tests": [
+        "tests/test_process_terminal.py::ProcessTerminalTests::test_echo_hook_receives_processed_line"
+      ],
+      "known_cover": "tests/test_process_terminal.py::ProcessTerminalTests::test_echo_hook_receives_processed_line",
+      "applied_files": [
+        "scripts/process_terminal.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 0.812,
+      "failed_tests": [
+        "tests/test_process_terminal.py::ProcessTerminalTests::test_echo_hook_receives_processed_line"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "HB-17",
+      "component": "controller",
+      "title": "serial_gui.cmd 旧拷贝无 .venv/无 PySide6 时静默闪退（应先验证再 start）",
+      "fix_commit": "0308d3f",
+      "target_tests": [
+        "tests/test_windows_launcher.py::WindowsLauncherFailureTests::test_no_venv_no_pyside6_fails_loudly_with_guidance"
+      ],
+      "known_cover": "tests/test_windows_launcher.py::WindowsLauncherFailureTests::test_no_venv_no_pyside6_fails_loudly_with_guidance",
+      "applied_files": [
+        "windows/serial_gui.cmd"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 1.5,
+      "failed_tests": [
+        "tests/test_windows_launcher.py::WindowsLauncherFailureTests::test_no_venv_no_pyside6_fails_loudly_with_guidance"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "PILOT-01",
+      "component": "selftest",
+      "title": "自检：pilot_add 由加法退化为减法",
+      "fix_commit": "n/a",
+      "target_tests": [
+        "tests/mutation/selftest/pilot_cases.py"
+      ],
+      "known_cover": "tests/mutation/selftest/pilot_cases.py::PilotAddTests::test_pilot_add_returns_sum",
+      "applied_files": [
+        "tests/mutation/selftest/pilot_target.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 0.657,
+      "failed_tests": [
+        "tests/mutation/selftest/pilot_cases.py::PilotAddTests::test_pilot_add_returns_sum"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    },
+    {
+      "id": "PILOT-02",
+      "component": "selftest",
+      "title": "自检：慢突变体（验证 --timeout 判定与异常路径恢复）",
+      "fix_commit": "n/a",
+      "target_tests": [
+        "tests/mutation/selftest/pilot_slow_cases.py"
+      ],
+      "known_cover": "tests/mutation/selftest/pilot_slow_cases.py::PilotSlowTests::test_pilot_check_is_true_after_delay",
+      "applied_files": [
+        "tests/mutation/selftest/pilot_slow_target.py"
+      ],
+      "baseline": {
+        "green": true,
+        "duration_s": 34.765,
+        "failed": [],
+        "shared": true
+      },
+      "restore": {
+        "sha256_verified": true
+      },
+      "duration_s": 11.0,
+      "failed_tests": [
+        "tests/mutation/selftest/pilot_slow_cases.py::PilotSlowTests::test_pilot_check_is_true_after_delay"
+      ],
+      "verdict": "killed",
+      "reason": "mutant state red (>=1 target test failed)",
+      "known_cover_hit": true
+    }
+  ],
+  "baseline": {
+    "green": true,
+    "targets": 27,
+    "duration_s": 34.765,
+    "failed": [],
+    "reason": ""
+  },
+  "final_tree": {
+    "clean": true,
+    "note": "no new git entries vs pre-run snapshot; applied files sha256-verified"
+  },
+  "summary": {
+    "hb": {
+      "total": 17,
+      "killed": 17,
+      "survivor": 0,
+      "timeout": 0,
+      "blocked": 0
+    },
+    "selftest": {
+      "total": 2,
+      "killed": 2,
+      "survivor": 0,
+      "timeout": 0,
+      "blocked": 0
+    },
+    "hb_kill_rate": "17/17"
+  },
+  "results_path": "D:\\App\\agent-workspace\\skills\\serial-debug\\docs\\batches\\b-20261211-histbug-mutation\\mutation-results.json"
+}
