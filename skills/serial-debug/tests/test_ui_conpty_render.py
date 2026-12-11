@@ -582,7 +582,7 @@ class ConptyRenderGuiTests(unittest.TestCase):
     # ---- G6 软换行（输入超过屏幕宽度）-------------------------------------
 
     def wrap_frames(self, text, base_row=29, prompt_col=20, width=30, prompt='> '):
-        """按 2026-12-12 真实捕获的帧语法逐键生成整行重写帧。
+        """按 2026-12-11 真实捕获的帧语法逐键生成整行重写帧。
 
         捕获（120 列 ConPTY + PSReadLine，输入 138 字符的
         `Write-Output ('--…')`）：每次按键一个帧，`?25l` + CUP 到基行行首 +
