@@ -26,8 +26,10 @@ __pycache__/
 # --- Node (reserved for later use) ---
 node_modules/
 
-# --- Upstream reference clones (local sync only, never committed) ---
+# --- Upstream reference clones & scaffolded apps (local sync only, never committed) ---
 projects/xerj/
+projects/openui/
+projects/genui-chat-app/
 
 # --- OS ---
 Thumbs.db
