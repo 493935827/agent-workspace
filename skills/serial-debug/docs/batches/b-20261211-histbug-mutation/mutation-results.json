@@ -1,12 +1,12 @@
 {
   "schema": "b-20261211-histbug-mutation/mutation-results v1",
-  "generated_at": "2026-12-11T11:31:50+00:00",
+  "generated_at": "2026-12-21T08:13:40+00:00",
   "environment": {
     "python_version": "3.12.14",
     "pytest_version": "pytest 9.1.1",
-    "started_at": "2026-12-11T11:31:50+00:00",
-    "finished_at": "2026-12-11T11:33:10+00:00",
-    "total_duration_s": 80.031
+    "started_at": "2026-12-21T08:13:40+00:00",
+    "finished_at": "2026-12-21T08:14:53+00:00",
+    "total_duration_s": 72.265
   },
   "runner": {
     "python": "D:\\App\\agent-workspace\\skills\\serial-debug\\.venv\\Scripts\\python.exe",
@@ -51,7 +51,7 @@
   "guard": {
     "product_code_pristine": true,
     "targets_pristine": true,
-    "pre_run_porcelain_entries": 21
+    "pre_run_porcelain_entries": 20
   },
   "mutants": [
     {
@@ -70,14 +70,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.375,
+      "duration_s": 1.703,
       "failed_tests": [
         "tests/test_ui_conpty_render.py::LiveFrameTests::test_frame_detected_with_styled_spans",
         "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_typing_converges_to_single_line",
@@ -103,14 +103,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.734,
+      "duration_s": 2.343,
       "failed_tests": [
         "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_control_only_chunks_neither_append_nor_finalize",
         "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g5_long_press_frames_converge_under_fragmentation",
@@ -135,14 +135,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.359,
+      "duration_s": 1.906,
       "failed_tests": [
         "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_wrapped_input_splits_at_the_screen_edge",
         "tests/test_ui_conpty_render.py::ConptyRenderGuiTests::test_g6_backspace_back_into_the_base_row_undoes_the_wrap"
@@ -165,14 +165,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.234,
+      "duration_s": 1.703,
       "failed_tests": [
         "tests/test_ui_direct_arrows.py::DirectBackspaceEndpointTests::test_backspace_is_del_byte_on_proc_sessions"
       ],
@@ -195,14 +195,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 2.329,
+      "duration_s": 3.25,
       "failed_tests": [
         "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_bright_yellow_body_is_readable_in_light_theme",
         "tests/test_ui_ansi_legibility.py::AnsiRenderLegibilityTests::test_dark_standard_green_is_readable_in_dark_theme"
@@ -227,14 +227,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.281,
+      "duration_s": 1.578,
       "failed_tests": [
         "tests/test_ui_direct_arrows.py::DirectArrowTests::test_left_right_are_never_transmitted",
         "tests/test_ui_direct_arrows.py::DirectArrowTests::test_typed_line_survives_arrow_keys"
@@ -257,14 +257,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.032,
+      "duration_s": 1.344,
       "failed_tests": [
         "tests/test_ui_titlebar_drag.py::TitleBarDragTests::test_hb07_menubar_blank_area_routes_press_to_window_move"
       ],
@@ -287,14 +287,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 3.703,
+      "duration_s": 4.812,
       "failed_tests": [
         "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_search_does_not_rescan_per_received_record",
         "tests/test_ui_rerender_find_perf.py::RerenderFindPerfTests::test_switch_with_full_buffer_stays_interactive"
@@ -317,14 +317,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 0.75,
+      "duration_s": 0.906,
       "failed_tests": [
         "tests/test_shared_serial_bridge.py::RunConnectContractTests::test_backspace_auto_selects_del_for_process_endpoints"
       ],
@@ -346,14 +346,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.297,
+      "duration_s": 1.437,
       "failed_tests": [
         "tests/test_serial_service.py::ReaderRobustnessTests::test_scan_reads_exclusively_never_concurrent_with_reader"
       ],
@@ -375,14 +375,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.0,
+      "duration_s": 1.11,
       "failed_tests": [
         "tests/test_serial_service.py::ServiceTests::test_call_channel_rebuilds_after_transport_death"
       ],
@@ -404,14 +404,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.063,
+      "duration_s": 1.156,
       "failed_tests": [
         "tests/test_shared_serial_bridge.py::RunSendResponseContractTests::test_silent_device_returns_exit_3_with_warning"
       ],
@@ -433,14 +433,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 1.453,
+      "duration_s": 1.5,
       "failed_tests": [
         "tests/test_serial_service.py::ServiceTests::test_agent_takeover_during_baud_scan_aborts_scan_first"
       ],
@@ -462,14 +462,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 4.297,
+      "duration_s": 4.094,
       "failed_tests": [
         "tests/test_serial_service.py::AutoBaudTests::test_device_loss_drops_pending_scan_request"
       ],
@@ -491,14 +491,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 6.75,
+      "duration_s": 6.406,
       "failed_tests": [
         "tests/test_serial_service.py::AutoBaudTests::test_auto_scan_switches_baud_on_sustained_garbage_without_writing"
       ],
@@ -520,14 +520,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 0.812,
+      "duration_s": 3.125,
       "failed_tests": [
         "tests/test_process_terminal.py::ProcessTerminalTests::test_echo_hook_receives_processed_line"
       ],
@@ -549,7 +549,7 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
@@ -578,14 +578,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 0.657,
+      "duration_s": 0.781,
       "failed_tests": [
         "tests/mutation/selftest/pilot_cases.py::PilotAddTests::test_pilot_add_returns_sum"
       ],
@@ -607,14 +607,14 @@
       ],
       "baseline": {
         "green": true,
-        "duration_s": 34.765,
+        "duration_s": 20.0,
         "failed": [],
         "shared": true
       },
       "restore": {
         "sha256_verified": true
       },
-      "duration_s": 11.0,
+      "duration_s": 10.797,
       "failed_tests": [
         "tests/mutation/selftest/pilot_slow_cases.py::PilotSlowTests::test_pilot_check_is_true_after_delay"
       ],
@@ -626,7 +626,7 @@
   "baseline": {
     "green": true,
     "targets": 27,
-    "duration_s": 34.765,
+    "duration_s": 20.0,
     "failed": [],
     "reason": ""
   },
