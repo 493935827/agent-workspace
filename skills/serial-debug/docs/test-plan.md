@@ -142,6 +142,7 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 | H7 | 风格与可访问性 | P2 | Fluent 2 token 对比度 AA 达标；深色默认；风格回归测试通过 | 自动（test_ui_style/test_ui_tokens） |
 | H8 | 打开并识别日志文件 | P1 | 文件菜单 Ctrl+O /「更多」/ 设置页入口；行首时间戳四类形态识别、无日期按文件日期补齐；UTF-8/UTF-16(BOM)/GBK 编码探测；无时间戳行并入前条、纯文本逐行成条；超缓冲截断与 SYS 摘要；导入不写入持续日志文件；文件缺失/为空写 ERROR | 自动（test_ui_open_log） |
 | H9 | GUI proc:// 差分流处理 | P0 | ConPTY 定位/整行重绘流进日志视图：解析器定位标记（positioning_seen）+ 擦除守卫（不误擦历史记录）；proc:// 会话连接后显示交互终端引导文案；「打开交互终端」对服务会话透传 `--control`；COM 回显流（无定位序列）擦除行为不回归 | 自动（test_ui_conpty_render + test_ui_shell_bridge） |
+| H10 | 几何结构回归 | P2 | 主窗口控件树扫描（3 尺寸 × 深浅双主题）：可见控件不越界/不被父级裁切、兄弟控件不重叠（>4×4px）、无零尺寸可见控件；有意叠层与 Qt 内部布局逐条白名单（test_ui_geometry 文件头注明）；条目控件几何离屏不可靠，整类排除 | 自动（test_ui_geometry） |
 
 ### I. Windows 控制器（serial_console.ps1 / .cmd / 配置）
 
