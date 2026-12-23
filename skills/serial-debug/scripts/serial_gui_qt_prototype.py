@@ -648,9 +648,19 @@ class LogView(QPlainTextEdit):
         self.log_scale = 1.0
         self.numbers = LineNumbers(self)
         self.setViewportMargins(30, 0, 0, 0)
-        self.updateRequest.connect(lambda rect, dy: self.numbers.update())
+        self.updateRequest.connect(self._sync_gutter)
         self.blockCountChanged.connect(lambda _: self.numbers.update())
         self.setAccessibleName('串口接收日志；直接发送模式下可输入模拟按键')
+
+    def _sync_gutter(self, *_):
+        """行号栏几何随视口同步；高度取视口高度——横向滚动条出现时让开其行，
+        否则行号栏会以 AlternateBase 涂掉滚动条左端（2026-12-23 全量门禁暴露）。"""
+        w = round(30 * self.log_scale)
+        h = self.viewport().height()
+        g = self.numbers.geometry()
+        if g.width() != w or g.height() != h:
+            self.numbers.setGeometry(1, 1, w, h)
+        self.numbers.update()
 
     def set_log_scale(self, scale):
         self.log_scale = scale
@@ -658,11 +668,11 @@ class LogView(QPlainTextEdit):
         font.setPointSizeF(8*scale)
         self.setFont(font)
         self.setViewportMargins(round(30*scale), 0, 0, 0)
-        self.numbers.setGeometry(1, 1, round(30*scale), self.height()-2)
+        self._sync_gutter()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.numbers.setGeometry(1, 1, round(30*self.log_scale), self.height()-2)
+        self._sync_gutter()
 
     def keyPressEvent(self, event):
         if event.matches(QKeySequence.StandardKey.Copy):

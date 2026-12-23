@@ -774,7 +774,11 @@ class RestoreSettingsTests(WorkbenchCase):
         path = Path(tempfile.mkdtemp()) / 'settings.json'
         self.addCleanup(lambda: None)
         path.write_text('{oops', encoding='utf-8')
-        window = Workbench(persist=True, settings_path=path, port_provider=lambda: [])
+        # command_port=0：默认 8893 若被真实工作台或其他实例占用，绑定失败的
+        # report_error 会覆盖 _status_error，顶掉「配置恢复失败」断言（2026-12-23
+        # 全量门禁）。
+        window = Workbench(persist=True, settings_path=path, port_provider=lambda: [],
+                           command_port=0)
         self.assertTrue(window._status_error[0].startswith('配置恢复失败'))
         self.assertFalse(window._restoring)
 

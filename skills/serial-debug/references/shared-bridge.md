@@ -84,6 +84,25 @@ The Qt workbench manages a shell bridge without any command line: the settings t
 
 Terminal sessions behave like the menu-11 flow: sending commands from the workbench or an agent shares the same live shell, and the session log (including VT sequences in ConPTY mode) is written under the logs directory like a serial bridge.
 
+## Agent Opens The Workbench Bridge (Command Port)
+
+While the Qt workbench is running it also listens on a loopback **command port** (default `8893`; override at launch with `--command-port`, persisted in the workbench settings; the client side reads `SERIAL_WORKBENCH_COMMAND_PORT`). An agent — or any local process — can ask the workbench to open the corresponding bridge, so the session appears in the GUI the human is already watching:
+
+```bash
+python scripts/workbench_command.py ping
+python scripts/workbench_command.py open-bridge --endpoint COM10 --control 8889 --baud 57600
+python scripts/workbench_command.py open-bridge --endpoint proc://powershell --control 8891 --tcp 8890
+```
+
+`open-bridge` behavior mirrors the workbench's own 「共享串口桥 / 共享终端桥」 flows:
+
+- **Bridge already running** on the control port → the workbench attaches a session to it (serial and `proc://` alike) and replies with `already_open: true` for repeat requests.
+- **`proc://` endpoint not running** and `--tcp` given → the workbench spawns the bridge itself (same path as 启动终端桥: pid file, log directory, ConPTY mode) and replies `spawned: true`. Extra knobs: `--proc-cwd`, `--proc-conpty auto|on|off`.
+- **Serial endpoint not running** → refused with `bridge_unreachable` and the exact bridge command to start first: the workbench never opens hardware serial ports on its own.
+- Errors reply `{"ok": false, "error": ...}` with codes `bad_request`, `unknown_action`, `bridge_unreachable`, `spawn_failed`. CLI exit codes: `0` ok, `1` the workbench replied with a failure, `2` command port unreachable or a protocol error (e.g. workbench not running).
+
+Protocol details live in the `scripts/workbench_command.py` module docstring: one JSON line per TCP connection on `127.0.0.1`, requests capped at 8 KiB, `ping` and `open_bridge` actions. Trust model is the same as the bridge control port: loopback only, any local process may call it — do not expose the command port beyond the loopback.
+
 ## Online Baud Detection (bridge keeps running)
 
 ```bash

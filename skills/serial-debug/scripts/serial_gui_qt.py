@@ -18,8 +18,9 @@ from pathlib import Path
 
 import serial
 from serial.tools import list_ports
-from PySide6.QtCore import QEvent, QTimer, Qt, QByteArray
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt, QByteArray
 from PySide6.QtGui import QColor, QCursor, QFont, QKeySequence, QShortcut, QTextCharFormat, QTextCursor, QTextDocument
+from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QInputDialog, QLabel, QLineEdit,
     QMenu, QMenuBar, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSystemTrayIcon,
@@ -30,6 +31,8 @@ from serial_baud_scan import (COOLDOWN_FAIL, COOLDOWN_SUCCESS, DEFAULT_BAUDS, MO
                               MONITOR_THRESHOLD, MONITOR_WINDOW, SCAN_SECONDS, readability, scan_open_device)
 from serial_gui_qt_prototype import Preview, icon, parse_hex, row, set_role
 from serial_service_client import Client as ServiceClient, RemoteError as ServiceError
+from workbench_command import (DEFAULT_COMMAND_PORT, MAX_REQUEST_BYTES,
+                               PROTOCOL_VERSION, RequestError, validate_request)
 
 def _app_dir() -> Path:
     """用户数据目录（设置/宏/日志）。
@@ -640,6 +643,23 @@ def legible_foreground(fg, bg):
     return best
 
 
+def probe_control_ready(host, control, client_factory, timeout=2):
+    """True 当 host:control 已有桥应答 status；连接用后即关，失败静默。"""
+    probe = None
+    try:
+        probe = client_factory(host, control, timeout=timeout)
+        probe.call('status')
+        return True
+    except Exception:
+        return False
+    finally:
+        if probe is not None:
+            try:
+                probe.close()
+            except Exception:
+                pass
+
+
 class ShellBridgeStartWorker(threading.Thread):
     """启动一个 proc:// 终端桥子进程，并等待其控制端口就绪。
 
@@ -690,20 +710,7 @@ class ShellBridgeStartWorker(threading.Thread):
             pass
 
     def _probe_ready(self):
-        """True 当控制端口已有桥应答；连接用后即关，失败静默（调用方决定重试）。"""
-        probe = None
-        try:
-            probe = self.client_factory(self.host, self.control, timeout=2)
-            probe.call('status')
-            return True
-        except Exception:
-            return False
-        finally:
-            if probe is not None:
-                try:
-                    probe.close()
-                except Exception:
-                    pass
+        return probe_control_ready(self.host, self.control, self.client_factory)
 
     def run(self):
         service = dict(host=self.host, control=self.control,
@@ -758,9 +765,146 @@ def is_usb_serial(port):
             and 'BTHENUM' not in text and 'BLUETOOTH' not in text)
 
 
+class BridgeOpenWorker(threading.Thread):
+    """命令口 open_bridge：探测桥是否在跑；proc:// 端点不在时由工作台代拉。
+
+    结果经 'bridge_open_result' 事件回主线程：(ok, message, service,
+    spawned, error_code)。串口端点只接入不代拉——硬件桥由 CLI / Windows
+    控制器 / agent 侧启动，工作台不新增打开硬件串口的路径。
+    """
+
+    def __init__(self, request, events, client_factory=ServiceClient, log_directory=None):
+        super().__init__(daemon=True,
+                         name=f"bridge-open:{request['endpoint']}:{request['control']}")
+        self.request = request
+        self.events = events
+        self.client_factory = client_factory
+        self.log_directory = log_directory
+
+    def emit(self, kind, payload=None):
+        self.events.put((self, kind, payload, datetime.now()))
+
+    def run(self):
+        request = self.request
+        endpoint, control = request['endpoint'], request['control']
+        if probe_control_ready('127.0.0.1', control, self.client_factory):
+            service = dict(host='127.0.0.1', control=control, device=endpoint,
+                           baud=str(request.get('baud') or 115200))
+            self.emit('bridge_open_result',
+                      (True, f'桥已在运行，直接接入 127.0.0.1:{control}', service, False, None))
+            return
+        if not endpoint.casefold().startswith('proc://'):
+            self.emit('bridge_open_result',
+                      (False, f'127.0.0.1:{control} 上没有共享串口桥。请先启动 '
+                              f'`bridge --port {endpoint} --baud {request.get("baud", 115200)} …`，'
+                              '再让工作台接入；工作台只代拉 proc:// 终端桥。',
+                       None, False, 'bridge_unreachable'))
+            return
+        if not request.get('tcp'):
+            self.emit('bridge_open_result',
+                      (False, 'proc:// 端点在桥未运行时需要 tcp 共享端口才能代拉新桥',
+                       None, False, 'bad_request'))
+            return
+        inner_events = queue.Queue()
+        inner = ShellBridgeStartWorker(
+            _clean_shell_preset(endpoint), request['tcp'], control, inner_events,
+            self.client_factory, cwd=request.get('proc_cwd'),
+            conpty=(request.get('proc_conpty') or 'auto') != 'off',
+            log_directory=self.log_directory)
+        inner.run()
+        try:
+            _, kind, payload, _ = inner_events.get(timeout=25)
+        except queue.Empty:
+            self.emit('bridge_open_result',
+                      (False, '等待终端桥拉起结果超时', None, False, 'spawn_failed'))
+            return
+        ok, message, service = payload
+        self.emit('bridge_open_result',
+                  (ok, message, service, bool(ok and service),
+                   None if ok else 'spawn_failed'))
+
+
+class CommandServer(QObject):
+    """工作台命令口：127.0.0.1 单行 JSON 请求 → 打开/接入共享桥。
+
+    与桥控制口同一信任模型：仅回环监听，本机任意进程可请求（包括让工作台
+    接入或代拉桥）。请求在 GUI 线程收取与应答；open_bridge 的探测与拉起在
+    BridgeOpenWorker 线程完成后经事件回主线程再应答。协议细节见
+    workbench_command.py 模块注释。
+    """
+
+    def __init__(self, workbench, port, parent=None):
+        super().__init__(parent)
+        self.workbench = workbench
+        self.requested_port = int(port)
+        self.server = QTcpServer(self)
+        self.server.newConnection.connect(self._accept)
+        self.buffers = {}
+
+    def start(self):
+        return self.server.listen(QHostAddress('127.0.0.1'), self.requested_port)
+
+    def bound_port(self):
+        return self.server.serverPort()
+
+    def close(self):
+        """停止监听并断开客户端；closeEvent 收尾用，重复调用安全。"""
+        self.server.close()
+        for sock in list(self.buffers):
+            try:
+                sock.disconnectFromHost()
+            except RuntimeError:
+                pass
+        self.buffers.clear()
+
+    def _accept(self):
+        while self.server.hasPendingConnections():
+            sock = self.server.nextPendingConnection()
+            sock.setParent(self)
+            sock.readyRead.connect(lambda s=sock: self._readable(s))
+            sock.disconnected.connect(lambda s=sock: self.buffers.pop(s, None))
+
+    def _readable(self, sock):
+        buf = self.buffers.setdefault(sock, bytearray())
+        buf.extend(bytes(sock.readAll()))
+        if len(buf) > MAX_REQUEST_BYTES:
+            self.buffers.pop(sock, None)
+            self.reply(sock, dict(ok=False, error='bad_request',
+                                  message=f'请求超过 {MAX_REQUEST_BYTES} 字节'))
+            return
+        if b'\n' not in buf:
+            return
+        line, _, _rest = bytes(buf).partition(b'\n')
+        self.buffers.pop(sock, None)
+        self._dispatch(sock, line)
+
+    def _dispatch(self, sock, line):
+        try:
+            obj = json.loads(line.decode('utf-8'))
+            request = validate_request(obj)
+        except (UnicodeDecodeError, json.JSONDecodeError, RequestError) as exc:
+            self.reply(sock, dict(ok=False, error=getattr(exc, 'code', 'bad_request'),
+                                  message=str(exc)))
+            return
+        self.workbench.handle_command(sock, request)
+
+    def reply(self, sock, payload):
+        """写一行 JSON 应答并断开；对端已离开时静默。"""
+        if sock is None:
+            return
+        try:
+            data = json.dumps(payload, ensure_ascii=False).encode('utf-8') + b'\n'
+            sock.write(QByteArray(data))
+            sock.flush()
+        except Exception:
+            pass
+        sock.disconnectFromHost()
+
+
 class Workbench(Preview):
     def __init__(self, *, settings_path=None, persist=True, serial_factory=serial.serial_for_url,
-                 port_provider=list_ports.comports, service_client_factory=ServiceClient, **kwargs):
+                 port_provider=list_ports.comports, service_client_factory=ServiceClient,
+                 command_port=None, **kwargs):
         self.ready = False
         self.persist = persist
         self.settings_path = Path(settings_path or _app_dir() / 'serial_qt_settings.json')
@@ -771,6 +915,11 @@ class Workbench(Preview):
         self.events = queue.Queue(maxsize=512)
         self.workers = {}
         self.retired = []
+        self._command_arg = command_port
+        self._settings_command_port = None
+        self._command_pending = {}
+        self.command_server = None
+        self._command_port = None
         self.macro_job = None
         self.detecting = False
         self._closing = False
@@ -796,6 +945,7 @@ class Workbench(Preview):
         self.switch(0)
         self.restore_settings()
         self.refresh_devices()
+        self._start_command_server()
         self.poll_timer = QTimer(self)
         self.poll_timer.setInterval(30)
         self.poll_timer.timeout.connect(self.poll)
@@ -1302,6 +1452,66 @@ class Workbench(Preview):
             self.append(index, 'SYS', note)
         return index
 
+    # ---- 工作台命令口（agent 通知 GUI 打开对应的桥） -----------------------
+
+    def _start_command_server(self):
+        """启动 agent 命令口；失败只降级报状态，不影响工作台其余功能。"""
+        if self._command_arg is not None:
+            port = int(self._command_arg)
+        elif self._settings_command_port:
+            port = self._settings_command_port
+        else:
+            port = DEFAULT_COMMAND_PORT
+        try:
+            server = CommandServer(self, port, parent=self)
+        except Exception as exc:
+            self.report_error(f'工作台命令口不可用：{exc}')
+            return
+        if not server.start():
+            self.report_error(f'工作台命令口 127.0.0.1:{port} 被占用，agent 命令口未开启')
+            return
+        self.command_server = server
+        self._command_port = server.bound_port()
+
+    def handle_command(self, sock, request):
+        """命令口请求分发（GUI 线程；应答经 _command_reply）。"""
+        if request['action'] == 'ping':
+            reply = dict(ok=True, protocol=PROTOCOL_VERSION,
+                         workbench='serial_gui_qt', sessions=len(self.sessions))
+            if request.get('request_id') is not None:
+                reply['request_id'] = request['request_id']
+            self._command_reply(sock, reply)
+            return
+        endpoint, control = request['endpoint'], request['control']
+        existing = self._find_service_session(control, endpoint)
+        if existing is not None and self.sessions[existing].get('worker'):
+            self._command_reply(sock, dict(
+                ok=True, session=self.sessions[existing]['port'], spawned=False,
+                already_open=True, endpoint=endpoint, control=control))
+            return
+        worker = BridgeOpenWorker(request, self.events, self.service_client_factory,
+                                  log_directory=self.options().get('log_directory'))
+        self.workers[worker] = _BRIDGE_SERVICE
+        self._command_pending[worker] = sock
+        worker.start()
+        self.state.setText(f'agent 命令：接入 {endpoint} 桥…')
+
+    def _command_reply(self, sock, payload):
+        if sock is None or self.command_server is None:
+            return
+        self.command_server.reply(sock, payload)
+
+    def _find_service_session(self, control, endpoint):
+        for s in self.sessions:
+            service = s.get('service') or {}
+            try:
+                same_control = int(service.get('control') or 0) == int(control)
+            except (TypeError, ValueError):
+                continue
+            if same_control and (service.get('device') or '').casefold() == endpoint.casefold():
+                return next(i for i, item in enumerate(self.sessions) if item is s)
+        return None
+
     def _bridge_service_event(self, worker, kind, payload):
         """Handle shell-bridge workers that own no tab (poll 哨兵分支)."""
         if kind == 'baud_notice':
@@ -1321,6 +1531,22 @@ class Workbench(Preview):
                 self.attach_shell_session(service, note=message)
                 self.state.setText('终端桥会话已接入')
             else:
+                self.report_error(message)
+        elif kind == 'bridge_open_result':
+            ok, message, service, spawned, code = payload
+            sock = self._command_pending.pop(worker, None)
+            if ok and service:
+                existed = self._find_service_session(service['control'],
+                                                     service['device']) is not None
+                index = self.attach_shell_session(service, note=message)
+                self._command_reply(sock, dict(
+                    ok=True, session=self.sessions[index]['port'], spawned=spawned,
+                    already_open=existed,
+                    endpoint=service['device'], control=service['control']))
+                self.state.setText('终端桥会话已接入')
+            else:
+                self._command_reply(sock, dict(
+                    ok=False, error=code or 'bridge_unreachable', message=message))
                 self.report_error(message)
         elif kind == 'service_stop_result':
             ok, message = payload
@@ -2876,7 +3102,8 @@ class Workbench(Preview):
         self.capture_session()
         data = dict(version=1, sessions=[{**{k:s[k] for k in ('port','name','baud','fmt','flow','mode','draft','query','sent_log')},
             'service': s.get('service'), 'options':s['options'], 'alerts':s['alerts'].options} for s in self.sessions],
-            active=self.active, dark=self.dark, zoom=round(self.ui_scale*100), log_zoom=round(self.log_zoom*100),
+            active=self.active, command_port=self._command_port,
+            dark=self.dark, zoom=round(self.ui_scale*100), log_zoom=round(self.log_zoom*100),
             geometry=bytes(self.saveGeometry().toBase64()).decode(),
             splitter=bytes(self.splitter.saveState().toBase64()).decode(),
             body=bytes(self.body_splitter.saveState().toBase64()).decode(),
@@ -2915,6 +3142,9 @@ class Workbench(Preview):
             data = json.loads(self.settings_path.read_text('utf-8'))
             if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('sessions'), list):
                 raise ValueError('配置版本或会话列表无效')
+            command_port = data.get('command_port')
+            if isinstance(command_port, int) and 0 < command_port < 65536:
+                self._settings_command_port = command_port
             for i, saved in enumerate(data['sessions'][:64]):
                 if not isinstance(saved, dict):
                     continue
@@ -3024,6 +3254,9 @@ class Workbench(Preview):
         for i in range(len(self.sessions)):
             self.stop_logging(i)
         self.poll_timer.stop()
+        if self.command_server is not None:
+            self.command_server.close()
+            self.command_server = None
         self.tray.hide()
         QApplication.instance().removeEventFilter(self)
         event.accept()
@@ -3069,6 +3302,8 @@ def main():
     parser.add_argument('--zoom', type=int, default=125)
     parser.add_argument('--settings', type=Path)
     parser.add_argument('--bridge', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--command-port', type=int, default=None,
+                        help='工作台命令口端口（agent 通知工作台打开桥用；缺省 8893，0 表示系统分配）')
     args, extra = parser.parse_known_args()
     if args.bridge and extra:
         # 工作台双模式入口：`serial_gui_qt.py --bridge <子命令> …`（打包 exe 同样
@@ -3091,7 +3326,8 @@ def main():
     app = QApplication([])
     app.setStyle('Fusion')
     app.setFont(QFont('Microsoft YaHei UI', 7))
-    window = Workbench(native_title=args.native_title, zoom=args.zoom, settings_path=args.settings)
+    window = Workbench(native_title=args.native_title, zoom=args.zoom, settings_path=args.settings,
+                       command_port=args.command_port)
     window.show()
     return app.exec()
 

@@ -100,9 +100,12 @@ class UiGeometryTests(unittest.TestCase):
     def make_window(self, size):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        # command_port=0：本测试三个窗口在 addCleanup 前同时存活，固定命令口
+        # 8893 会让后建实例绑定失败并经 report_error 写入宽行，触发行号/滚动条
+        # 重叠误报（2026-12-23 全量门禁）。
         window = Workbench(persist=False,
                            settings_path=Path(directory.name) / 'settings.json',
-                           port_provider=lambda: [])
+                           port_provider=lambda: [], command_port=0)
         self.addCleanup(dispose_window, window)
         window.resize(*size)
         window.show()

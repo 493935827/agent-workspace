@@ -103,6 +103,7 @@ Qt 工作台（`serial_gui.cmd`）无需命令行：直连会话默认开启「�
 - 无波特率概念，`--autobaud` 被忽略；`cmd` 预设输出为 GBK，中文乱码时给 `connect`/`send` 加 `--encoding gbk`；在共享 shell 里输入 `exit` 会让桥进入已释放状态（不会偷偷重启进程），用 `serial.open` 或 GUI 重连可重新拉起。
 - **菜单 11「共享终端桥」**：与串口桥并存管理一条 shell 桥（独立端口 8890/8891 与 pid 文件），可启动、换预设、开终端、发单条命令、停止；等价命令行 `-Action ShellStart [-ShellPreset powershell]` / `ShellSend -Command "..."` / `ShellStatus` / `ShellStop`。预设与端口在 `serial_config.psd1` 的 `ShellPreset` / `ShellTcpPort` / `ShellControlPort` / `ShellProcArgs` / `ShellProcCwd`。
 - **Qt 工作台「共享终端桥」分区**（`serial_gui.cmd`，设置页）：免命令行管理同一条 shell 桥——「启动终端桥…」选预设/端口/工作目录/终端模式后由工作台拉起桥子进程并自动接入会话（已在跑则直接接入；pid 文件与菜单 11 共用，任一前端都能停止）；「打开交互终端」弹真控制台窗口获得逐字回显体验；「停止终端桥」收回 Agent 租约后停桥。打包版 `SerialWorkbench.exe` 同样支持（以 `--bridge` 子命令把自身当桥/客户端进程拉起）。
+- **工作台命令口**（默认 `127.0.0.1:8893`）：工作台运行时 agent 无需命令行对话就能让它打开对应的桥——`python scripts/workbench_command.py open-bridge --endpoint proc://powershell --control 8891 --tcp 8890` 让正在看 GUI 的人直接看到新会话；桥已在跑则接入（`already_open`），`proc://` 未跑可由工作台代拉（`spawned`），串口端点只接入不代拉。启动工作台可用 `--command-port` 改端口，设置会记住。详见 `references/shared-bridge.md` 的「Agent Opens The Workbench Bridge (Command Port)」。
 - 详细行为见 `references/shared-bridge.md` 的「Process Terminal Bridges」一节。
 
 ## PowerShell 命令

@@ -66,6 +66,13 @@ console -S <CONSOLE>
 
 When the user says the bridge is running, preserve that bridge and the human terminal. The bridge remains the only owner of the physical COM port; the agent attaches to its local TCP endpoint.
 
+If the human's Qt workbench is running and the bridge is not up yet — or the human wants the session visible in the GUI — ask the workbench itself instead of spawning a separate bridge: it listens on a loopback command port (default `8893`), and `open-bridge` attaches an existing bridge or, for `proc://` endpoints, spawns one through the workbench so the new session appears in the GUI the human is watching. Serial endpoints are attach-only (`bridge_unreachable` tells you to start the bridge first):
+
+```bash
+python "<skill-dir>/scripts/workbench_command.py" ping
+python "<skill-dir>/scripts/workbench_command.py" open-bridge --endpoint proc://powershell --control 8891 --tcp 8890
+```
+
 1. Resolve the current endpoint before sending. Locate a Windows controller in the active workspace with `rg --files -g serial_console.ps1`. If one is available, use its status action so the physical port, baud rate, line ending, endpoint, and managed PID come from local configuration; when multiple copies exist, select the one whose status reports the running managed bridge and matches the user's endpoint:
 
 ```powershell
