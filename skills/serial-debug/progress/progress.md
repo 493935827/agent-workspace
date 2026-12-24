@@ -1,9 +1,10 @@
 # 项目进度
 
-最后更新：2026-12-23 20:05（Asia/Shanghai）
+最后更新：2026-12-24 11:50（Asia/Shanghai）
 
 ## 当前概况
 
+- 深色主题重定基「暖岩」Gruvbox 暖炭系（2026-12-24，本会话）：用户反馈 Dark Modern 深色「还是很丑」→ 出四候选全量 dark token 覆盖（曜石纯黑/极夜蓝 Tokyo Night/暖岩/雾紫 Catppuccin Mocha），逐套先过 test_ui_tokens 同款 AA 矩阵再以真实主题引擎离屏截图交用户选定暖岩（画布 #282828 / chrome #1D2021 / 文本 #EBDBB2 / 橙强调 #E78A4E 配深字 #1D2021 / 状态金 #D8A657；坑：offscreen 平台丢字体出豆腐块，须设 QT_QPA_FONTDIR=C:\Windows\Fonts）；落地 scripts/qt-preview-tokens.json 仅改 dark 值与元数据（语义别名/QSS/代码零改动），docs/design-system.md 基准段同步（Dark Modern 段标注弃用），tests/test_ui_ansi_legibility.py CANVAS_DARK 对齐新画布 #282828；token/可读性/风格/几何 19 项+6 subtests 绿；四候选与复验截图在未跟踪 .tmp-theme-candidates/（build_candidates.py 可复跑，apply_ember.py 为落地脚本）；实机人工验收待做。
 - 工作台命令口：agent 让 Qt 工作台打开对应桥（2026-12-23，本会话）：新增 scripts/workbench_command.py（仅回环 TCP 默认 8893，单行 JSON 协议 v1，ping/open_bridge，请求 ≤8KiB，CLI exit 0 ok/1 应答失败/2 不可达或协议错，环境变量 SERIAL_WORKBENCH_COMMAND_PORT）+ serial_gui_qt.py 集成（CommandServer=QTcpServer 回环监听、坏行/超长回 bad_request、应答经事件队列回 GUI 线程；BridgeOpenWorker 先探控制口——桥在跑直接接入（重复请求回 already_open），proc:// 未跑且给了 tcp 则内联复用 ShellBridgeStartWorker 代拉（pid 文件/日志目录/ConPTY 同「启动终端桥」），串口端点只接入不代拉并报 bridge_unreachable 给出起桥命令；--command-port 启动参数并持久化到 settings.json，绑定失败仅降级不碍其他功能）；tests/test_ui_workbench_command.py 24 项 + 11 subtests 绿（协议校验矩阵/裸 socket 坏行超长/绑定冲突降级/真桥 e2e：串口接入、不可达拒绝、proc 代拉全流程、配置持久化；坑：裸 socket 测试须泵 Qt 事件循环否则 GUI 线程不回包、桥死后会话标签转 error 保留现场不自动消失）；文档四处同步（references/shared-bridge.md 新节「Agent Opens The Workbench Bridge (Command Port)」、SKILL.md Agent Connection、README.md 英文段、windows/README.md 进程终端桥节）；全量门禁 351 passed/2 skipped/28 subtests，唯一失败 test_connect_console::test_s3_console_geometry_mismatch_resync 经 stash 对照在 HEAD 态同样复现，判定为既有 L1-C 基建问题（12-11 仲裁家族，修复候选另立批次）与本批无关；门禁暴露并修复三处：closeEvent 现在关闭命令口（此前窗口销毁后 QTcpServer 滞留占用 8893）、LogView 行号栏高度改取视口高度（横向滚动条出现时不再以 AlternateBase 涂掉滚动条左端 35x14，geometry 回归捕获的真外观缺陷）、test_ui_geometry/test_corrupt 改 command_port=0 消除固定端口争用（同进程多窗口同时存活或用户真实工作台在跑时，绑定失败的 report_error 宽行会顶掉 _status_error 断言）；实机人工验收（GUI 开着时 agent open-bridge 看新会话出现在 GUI）待做。
 
 - 目标 / 当前阶段：serial-debug skill 全链路（服务端 + Qt 工作台 + Windows 控制器 + bridge/客户端）持续迭代；Issue #1 Phase 1 已完成，进入实机验收与打磨期。

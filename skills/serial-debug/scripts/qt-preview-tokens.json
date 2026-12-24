@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "title": "Qt-facing semantic aliases: light from Fluent 2 web tokens, dark re-based on VS Code Dark Modern",
+  "title": "Qt-facing semantic aliases: light from Fluent 2 web tokens, dark re-based on Gruvbox Material warm charcoal (user-picked 2026-12-24)",
   "source": {
     "title": "Microsoft Fluent UI v9 resolved web theme tokens",
     "package": "@fluentui/react-theme",
@@ -15,15 +15,15 @@
       "packages/tokens/src/alias/lightColor.ts",
       "packages/tokens/src/alias/darkColor.ts"
     ],
-    "note": "Light values resolved from the official @fluentui/react-theme package; dark values re-based on VS Code Dark Modern for a near-black chrome (#181818) / editor (#1F1F1F) hierarchy with soft #CCCCCC text and #0078D4 accent (button.background, focusBorder). Semantic alias names are unchanged so QSS/code need no renames.",
+    "note": "Light values resolved from the official @fluentui/react-theme package; dark values re-based on 2026-12-24 to the user-selected warm-charcoal \"Ember\" palette (Gruvbox Material-inspired): chrome #1D2021 / canvas #282828 / text #EBDBB2-#BDAE93 / inputs #32302F + borders #453F3C / amber-orange accent #E78A4E with dark on-brand text / warning gold #D8A657. Chosen from four rendered candidates (obsidian true-black, Tokyo Night, ember, Catppuccin Mocha; previews in untracked .tmp-theme-candidates/). Semantic alias names are unchanged so QSS/code need no renames.",
     "darkThemeSource": {
-      "title": "VS Code Dark Modern",
-      "package": "microsoft/vscode",
+      "title": "Gruvbox Material dark (warm charcoal), adapted",
+      "package": "sainnhe/gruvbox-material",
       "officialSourcePaths": [
-        "extensions/theme-defaults/themes/dark_modern.json",
-        "extensions/theme-defaults/themes/dark_plus.json"
+        "palette reference (github.com/sainnhe/gruvbox-material)"
       ],
-      "fetchedAt": "2026-10-21"
+      "fetchedAt": "2026-12-24",
+      "adaptation": "Values adapted to the workbench semantic aliases and validated against tests/test_ui_tokens.py AA pairs (12 text pairs + disabled floor); not a verbatim theme import."
     }
   },
   "usage": "Consume semantic aliases in application code and generated QSS. Do not copy resolved values into widgets.",
@@ -33,205 +33,205 @@
         "token": "colorNeutralBackground2",
         "description": "Top-level window and broad workspace background.",
         "light": "#fafafa",
-        "dark": "#1f1f1f"
+        "dark": "#1d2021"
       },
       "canvas_background": {
         "token": "colorNeutralBackground1",
         "description": "Primary content canvas. Dark = VS Code editor.background; preview light override derived from the user reference.",
         "light": "#ffffff",
-        "dark": "#1f1f1f"
+        "dark": "#282828"
       },
       "surface_background": {
         "token": "colorNeutralBackground1",
         "description": "Default control and surface background.",
         "light": "#ffffff",
-        "dark": "#313131"
+        "dark": "#32302f"
       },
       "surface_background_hover": {
         "token": "colorNeutralBackground1Hover",
         "description": "Default surface hover.",
         "light": "#f5f5f5",
-        "dark": "#3c3c3c"
+        "dark": "#3c3836"
       },
       "surface_background_pressed": {
         "token": "colorNeutralBackground1Pressed",
         "description": "Default surface pressed state.",
         "light": "#e0e0e0",
-        "dark": "#242424"
+        "dark": "#262424"
       },
       "surface_background_selected": {
         "token": "colorNeutralBackground1Selected",
         "description": "Default selected surface.",
         "light": "#ebebeb",
-        "dark": "#37373d"
+        "dark": "#3c3836"
       },
       "surface_secondary": {
         "token": "colorNeutralBackground2",
         "description": "Sidebar and secondary surface. Dark = VS Code sideBar/statusBar background; preview light override from the user reference.",
         "light": "#f3f5f8",
-        "dark": "#181818"
+        "dark": "#1d2021"
       },
       "surface_tertiary": {
         "token": "colorNeutralBackground3",
         "description": "Tertiary or inset surface.",
         "light": "#f5f5f5",
-        "dark": "#141414"
+        "dark": "#141718"
       },
       "surface_elevated": {
         "token": "colorNeutralBackground4",
         "description": "Floating/elevated surface when a distinct layer is needed.",
         "light": "#f0f0f0",
-        "dark": "#202020"
+        "dark": "#2c2a28"
       },
       "surface_disabled": {
         "token": "colorNeutralBackgroundDisabled",
         "description": "Disabled control background.",
         "light": "#f0f0f0",
-        "dark": "#141414"
+        "dark": "#23211f"
       },
       "card_background": {
         "token": "colorNeutralCardBackground",
         "description": "Card background.",
         "light": "#fafafa",
-        "dark": "#2b2b2b"
+        "dark": "#2c2a28"
       },
       "card_background_hover": {
         "token": "colorNeutralCardBackgroundHover",
         "description": "Interactive card hover.",
         "light": "#ffffff",
-        "dark": "#313131"
+        "dark": "#34322f"
       },
       "card_background_pressed": {
         "token": "colorNeutralCardBackgroundPressed",
         "description": "Interactive card pressed.",
         "light": "#f5f5f5",
-        "dark": "#262626"
+        "dark": "#262424"
       },
       "card_background_selected": {
         "token": "colorNeutralCardBackgroundSelected",
         "description": "Interactive card selected.",
         "light": "#ebebeb",
-        "dark": "#37373d"
+        "dark": "#3c3836"
       },
       "text_primary": {
         "token": "colorNeutralForeground1",
         "description": "Primary text and important icons. Dark = VS Code foreground #CCCCCC (soft white); preview light override from the user reference.",
         "light": "#273449",
-        "dark": "#cccccc"
+        "dark": "#ebdbb2"
       },
       "text_secondary": {
         "token": "colorNeutralForeground2",
         "description": "Secondary text and ordinary icons. Dark = VS Code descriptionForeground; light passes 4.5:1 on canvas and surface_secondary.",
         "light": "#5b6b82",
-        "dark": "#9d9d9d"
+        "dark": "#bdae93"
       },
       "text_tertiary": {
         "token": "colorNeutralForeground3",
         "description": "Hints, placeholders, and tertiary labels. Dark = VS Code input.placeholderForeground (passes 4.5:1 on canvas).",
         "light": "#616161",
-        "dark": "#989898"
+        "dark": "#a89984"
       },
       "text_quaternary": {
         "token": "colorNeutralForeground4",
         "description": "Very subtle icons and labels.",
         "light": "#707070",
-        "dark": "#868686"
+        "dark": "#928374"
       },
       "text_disabled": {
         "token": "colorNeutralForegroundDisabled",
         "description": "Disabled text. WCAG-exempt; light value kept legible at 2.8:1.",
         "light": "#919191",
-        "dark": "#5c5c5c"
+        "dark": "#7c6f64"
       },
       "text_on_brand": {
         "token": "colorNeutralForegroundOnBrand",
         "description": "Foreground on a solid brand surface.",
         "light": "#ffffff",
-        "dark": "#ffffff"
+        "dark": "#1d2021"
       },
       "text_inverted": {
         "token": "colorNeutralForegroundInverted",
         "description": "Foreground on an inverted neutral surface.",
         "light": "#ffffff",
-        "dark": "#242424"
+        "dark": "#1d2021"
       },
       "link": {
         "token": "colorBrandForegroundLink",
         "description": "Link at rest.",
         "light": "#115ea3",
-        "dark": "#4daafc"
+        "dark": "#e78a4e"
       },
       "link_hover": {
         "token": "colorBrandForegroundLinkHover",
         "description": "Link hover.",
         "light": "#0f548c",
-        "dark": "#6cb6ff"
+        "dark": "#f2a36b"
       },
       "link_pressed": {
         "token": "colorBrandForegroundLinkPressed",
         "description": "Link pressed.",
         "light": "#0c3b5e",
-        "dark": "#4daafc"
+        "dark": "#e78a4e"
       },
       "border_primary": {
         "token": "colorNeutralStroke1",
         "description": "Primary control border. Dark = VS Code input/dropdown border; preview light override derived from the user reference.",
         "light": "#d5deea",
-        "dark": "#3c3c3c"
+        "dark": "#453f3c"
       },
       "border_hover": {
         "token": "colorNeutralStroke1Hover",
         "description": "Primary control border hover.",
         "light": "#c7c7c7",
-        "dark": "#454545"
+        "dark": "#514641"
       },
       "border_pressed": {
         "token": "colorNeutralStroke1Pressed",
         "description": "Primary control border pressed.",
         "light": "#b3b3b3",
-        "dark": "#3c3c3c"
+        "dark": "#403a37"
       },
       "border_selected": {
         "token": "colorNeutralStroke1Selected",
         "description": "Primary control border selected.",
         "light": "#bdbdbd",
-        "dark": "#454545"
+        "dark": "#514641"
       },
       "border_subtle": {
         "token": "colorNeutralStroke2",
         "description": "Subtle divider or container border. Dark = VS Code sideBar/panel border; preview light override derived from the user reference.",
         "light": "#e3e9f1",
-        "dark": "#2b2b2b"
+        "dark": "#32302f"
       },
       "border_tertiary": {
         "token": "colorNeutralStroke3",
         "description": "Very subtle separator.",
         "light": "#f0f0f0",
-        "dark": "#262626"
+        "dark": "#282625"
       },
       "border_disabled": {
         "token": "colorNeutralStrokeDisabled",
         "description": "Disabled border.",
         "light": "#e0e0e0",
-        "dark": "#3c3c3c"
+        "dark": "#3c3836"
       },
       "border_accessible": {
         "token": "colorNeutralStrokeAccessible",
         "description": "Accessible outline with at least non-text contrast intent.",
         "light": "#616161",
-        "dark": "#adadad"
+        "dark": "#bdae93"
       },
       "focus_border": {
         "token": "colorStrokeFocus2",
         "description": "Primary visible focus stroke. Dark = VS Code focusBorder #0078D4. Light stays pure black.",
         "light": "#000000",
-        "dark": "#0078d4"
+        "dark": "#e78a4e"
       },
       "focus_inner": {
         "token": "colorStrokeFocus1",
         "description": "Contrasting inner focus stroke where dual focus is possible.",
         "light": "#ffffff",
-        "dark": "#000000"
+        "dark": "#1d2021"
       },
       "transparent": {
         "token": "colorTransparentBackground",
@@ -243,253 +243,253 @@
         "token": "colorSubtleBackgroundHover",
         "description": "Subtle/ghost hover background.",
         "light": "#f5f5f5",
-        "dark": "#2a2d2e"
+        "dark": "#2f2c2a"
       },
       "subtle_pressed": {
         "token": "colorSubtleBackgroundPressed",
         "description": "Subtle/ghost pressed background.",
         "light": "#e0e0e0",
-        "dark": "#37373d"
+        "dark": "#3c3836"
       },
       "subtle_selected": {
         "token": "colorSubtleBackgroundSelected",
         "description": "Subtle/ghost selected background.",
         "light": "#ebebeb",
-        "dark": "#37373d"
+        "dark": "#3c3836"
       },
       "brand_background": {
         "token": "colorBrandBackground",
         "description": "Primary brand action background. Dark = VS Code button.background #0078D4; white text passes 4.5:1.",
         "light": "#0f6cbd",
-        "dark": "#0078d4"
+        "dark": "#e78a4e"
       },
       "brand_background_hover": {
         "token": "colorBrandBackgroundHover",
         "description": "Primary brand hover.",
         "light": "#115ea3",
-        "dark": "#026ec1"
+        "dark": "#f2a36b"
       },
       "brand_background_pressed": {
         "token": "colorBrandBackgroundPressed",
         "description": "Primary brand pressed.",
         "light": "#0c3b5e",
-        "dark": "#025ca6"
+        "dark": "#c9753c"
       },
       "brand_background_selected": {
         "token": "colorBrandBackgroundSelected",
         "description": "Primary brand selected.",
         "light": "#0f548c",
-        "dark": "#025ca6"
+        "dark": "#c9753c"
       },
       "brand_background_subtle": {
         "token": "colorBrandBackground2",
         "description": "Light/subtle brand selection surface. Dark = VS Code list.activeSelectionBackground; preview light override from the user reference.",
         "light": "#eaf5ff",
-        "dark": "#04395e"
+        "dark": "#3f2c1f"
       },
       "brand_background_subtle_hover": {
         "token": "colorBrandBackground2Hover",
         "description": "Subtle brand surface hover.",
         "light": "#cfe4fa",
-        "dark": "#062f4a"
+        "dark": "#4a331f"
       },
       "brand_background_subtle_pressed": {
         "token": "colorBrandBackground2Pressed",
         "description": "Subtle brand surface pressed.",
         "light": "#96c6fa",
-        "dark": "#032b44"
+        "dark": "#33241a"
       },
       "brand_foreground": {
         "token": "colorBrandForeground1",
         "description": "Primary brand text/icon. Dark = VS Code textLink.foreground; official light value passes 4.5:1 on light canvas.",
         "light": "#0f6cbd",
-        "dark": "#4daafc"
+        "dark": "#e78a4e"
       },
       "brand_foreground_secondary": {
         "token": "colorBrandForeground2",
         "description": "Secondary brand text/icon.",
         "light": "#115ea3",
-        "dark": "#62abf5"
+        "dark": "#f2a36b"
       },
       "brand_border": {
         "token": "colorBrandStroke1",
         "description": "Primary brand border.",
         "light": "#0f6cbd",
-        "dark": "#0078d4"
+        "dark": "#e78a4e"
       },
       "brand_border_subtle": {
         "token": "colorBrandStroke2",
         "description": "Subtle brand border.",
         "light": "#b4d6fa",
-        "dark": "#2488db"
+        "dark": "#8a5a3b"
       },
       "selection_strong_background": {
         "token": "colorBrandBackground",
         "description": "Text-selection background. Dark = VS Code editor.selectionBackground #264F78.",
         "light": "#0f6cbd",
-        "dark": "#264f78"
+        "dark": "#463e33"
       },
       "selection_strong_foreground": {
         "token": "colorNeutralForegroundOnBrand",
         "description": "Foreground on strong selection.",
         "light": "#ffffff",
-        "dark": "#cccccc"
+        "dark": "#ebdbb2"
       },
       "selection_subtle_background": {
         "token": "colorBrandBackground2",
         "description": "Data row or navigation selection surface.",
         "light": "#ebf3fc",
-        "dark": "#04395e"
+        "dark": "#3f2c1f"
       },
       "selection_subtle_foreground": {
         "token": "colorNeutralForeground1",
         "description": "Foreground on subtle selection.",
         "light": "#242424",
-        "dark": "#cccccc"
+        "dark": "#ebdbb2"
       },
       "tooltip_background": {
         "token": "colorNeutralBackgroundInverted",
         "description": "Tooltip background. Dark = VS Code hover-widget dark; light stays Fluent inverted.",
         "light": "#292929",
-        "dark": "#202020"
+        "dark": "#3c3836"
       },
       "tooltip_foreground": {
         "token": "colorNeutralForegroundInverted",
         "description": "Tooltip foreground.",
         "light": "#ffffff",
-        "dark": "#cccccc"
+        "dark": "#ebdbb2"
       },
       "overlay_background": {
         "token": "colorBackgroundOverlay",
         "description": "Modal overlay.",
         "light": "rgba(0, 0, 0, 0.4)",
-        "dark": "rgba(0, 0, 0, 0.5)"
+        "dark": "rgba(0, 0, 0, 0.55)"
       },
       "scrollbar_overlay": {
         "token": "colorScrollbarOverlay",
         "description": "Scrollbar thumb/overlay.",
         "light": "rgba(0, 0, 0, 0.5)",
-        "dark": "rgba(121, 121, 121, 0.4)"
+        "dark": "rgba(189, 174, 147, 0.35)"
       },
       "success_background": {
         "token": "colorStatusSuccessBackground1",
         "description": "Subtle success background.",
         "light": "#f1faf1",
-        "dark": "#12291b"
+        "dark": "#2b2f1d"
       },
       "success_background_strong": {
         "token": "colorStatusSuccessBackground3",
         "description": "Strong success background.",
         "light": "#107c10",
-        "dark": "#2ea043"
+        "dark": "#a9b665"
       },
       "success_foreground": {
         "token": "colorStatusSuccessForeground1",
         "description": "Success foreground. Dark value passes 4.5:1 on dark canvas.",
         "light": "#0e700e",
-        "dark": "#3fb950"
+        "dark": "#a9b665"
       },
       "success_foreground_inverted": {
         "token": "colorStatusSuccessForegroundInverted",
         "description": "Success foreground on dark/inverted surfaces.",
         "light": "#54b054",
-        "dark": "#2ea043"
+        "dark": "#a9b665"
       },
       "success_border": {
         "token": "colorStatusSuccessBorder1",
         "description": "Success border.",
         "light": "#9fd89f",
-        "dark": "#2ea043"
+        "dark": "#a9b665"
       },
       "warning_background": {
         "token": "colorStatusWarningBackground1",
         "description": "Subtle warning background.",
         "light": "#fff9f5",
-        "dark": "#4a1e04"
+        "dark": "#332b1a"
       },
       "warning_background_strong": {
         "token": "colorStatusWarningBackground3",
         "description": "Strong warning background.",
         "light": "#f7630c",
-        "dark": "#f7630c"
+        "dark": "#d8a657"
       },
       "warning_foreground": {
         "token": "colorStatusWarningForeground1",
         "description": "Warning foreground. Dark = VS Code warning yellow #CCA700; passes 4.5:1 on dark canvas and warning background.",
         "light": "#bc4b09",
-        "dark": "#cca700"
+        "dark": "#d8a657"
       },
       "warning_foreground_inverted": {
         "token": "colorStatusWarningForegroundInverted",
         "description": "Warning foreground on dark/inverted surfaces.",
         "light": "#faa06b",
-        "dark": "#bc4b09"
+        "dark": "#d8a657"
       },
       "warning_border": {
         "token": "colorStatusWarningBorder1",
         "description": "Warning border.",
         "light": "#fdcfb4",
-        "dark": "#cca700"
+        "dark": "#d8a657"
       },
       "danger_background": {
         "token": "colorStatusDangerBackground1",
         "description": "Subtle danger background.",
         "light": "#fdf3f4",
-        "dark": "#3b0509"
+        "dark": "#3a1d1a"
       },
       "danger_background_strong": {
         "token": "colorStatusDangerBackground3",
         "description": "Strong danger background.",
         "light": "#c50f1f",
-        "dark": "#c50f1f"
+        "dark": "#e0574a"
       },
       "danger_background_strong_hover": {
         "token": "colorStatusDangerBackground3Hover",
         "description": "Strong danger hover.",
         "light": "#b10e1c",
-        "dark": "#b10e1c"
+        "dark": "#d04d40"
       },
       "danger_background_strong_pressed": {
         "token": "colorStatusDangerBackground3Pressed",
         "description": "Strong danger pressed.",
         "light": "#960b18",
-        "dark": "#960b18"
+        "dark": "#b8432f"
       },
       "danger_foreground": {
         "token": "colorStatusDangerForeground1",
         "description": "Danger foreground. Dark = VS Code errorForeground #F85149; passes 4.5:1 on dark canvas.",
         "light": "#b10e1c",
-        "dark": "#f85149"
+        "dark": "#ff7561"
       },
       "danger_foreground_inverted": {
         "token": "colorStatusDangerForegroundInverted",
         "description": "Danger foreground on dark/inverted surfaces.",
         "light": "#dc626d",
-        "dark": "#b10e1c"
+        "dark": "#ff7561"
       },
       "danger_border": {
         "token": "colorStatusDangerBorder1",
         "description": "Danger border.",
         "light": "#eeacb2",
-        "dark": "#f85149"
+        "dark": "#ff7561"
       },
       "info_background": {
         "token": "colorBrandBackground2",
         "description": "Informational/subtle brand background.",
         "light": "#ebf3fc",
-        "dark": "#04395e"
+        "dark": "#3f2c1f"
       },
       "info_foreground": {
         "token": "colorBrandForeground1",
         "description": "Informational foreground.",
         "light": "#0f6cbd",
-        "dark": "#4daafc"
+        "dark": "#e78a4e"
       },
       "info_border": {
         "token": "colorBrandStroke2",
         "description": "Informational border.",
         "light": "#b4d6fa",
-        "dark": "#2488db"
+        "dark": "#8a5a3b"
       }
     },
     "typography": {

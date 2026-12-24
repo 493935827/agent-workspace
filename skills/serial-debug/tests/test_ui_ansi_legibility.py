@@ -30,7 +30,7 @@ try:
 except ImportError:
     HAVE_QT = False
 
-CANVAS_DARK = QColor('#1f1f1f')
+CANVAS_DARK = QColor('#282828')  # canvas_background dark token (warm charcoal since 2026-12-24)
 CANVAS_LIGHT = QColor('#ffffff')
 
 
