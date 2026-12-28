@@ -1,0 +1,4 @@
+# Verification runs write proof here. Keep it on disk for reviewing a run;
+# it is scratch output, not part of the skill source.
+*
+!.gitignore
