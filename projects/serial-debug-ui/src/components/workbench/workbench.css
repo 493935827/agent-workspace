@@ -1,0 +1,474 @@
+/* ------------------------------------------------------------------ */
+/* 固定壳（serial-debug 工作台）：侧区=状态灯+连接面板+终端流，主区=聊天舱 */
+/* 颜色走 --openui-* 令牌，随 data-openui-theme 明暗联动。              */
+/* 经 workbench.tsx 引入（在 react-ui 样式之后，覆盖只靠特异性，不赌顺序）。 */
+/* ------------------------------------------------------------------ */
+
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  background: var(--openui-background);
+  color: var(--openui-text-neutral-primary);
+}
+
+/* AgentInterface 根容器默认锁 height:100dvh/width:100dvw 且不透传
+   className；在 .workbench 内以更高特异性覆盖为填充宿主网格
+   （contract §固定壳）。 */
+.workbench .openui-agent-container {
+  height: 100%;
+  width: 100%;
+}
+
+.workbench__side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  border-right: 1px solid var(--openui-sunk);
+  background: var(--openui-foreground);
+  overflow: hidden;
+}
+
+.workbench__side-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workbench__title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.workbench__lights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workbench__main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.workbench__notice {
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.workbench__notice--ok {
+  background: var(--openui-success-background);
+  color: var(--openui-text-success-primary);
+}
+
+.workbench__notice--warn {
+  background: var(--openui-alert-background);
+  color: var(--openui-text-alert-primary);
+}
+
+.workbench__notice--danger {
+  background: var(--openui-danger-background);
+  color: var(--openui-text-danger-primary);
+}
+
+/* 小按钮（面板/终端/回退共用） */
+.wb-btn {
+  border: 1px solid var(--openui-sunk);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--openui-foreground);
+  color: var(--openui-text-neutral-primary);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.wb-btn:hover:not(:disabled) {
+  background: var(--openui-highlight);
+}
+
+.wb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wb-btn--primary {
+  background: var(--openui-inverted-background);
+  color: var(--openui-text-accent-primary);
+  border-color: transparent;
+}
+
+.wb-btn--primary:hover:not(:disabled) {
+  background: var(--openui-inverted-background);
+  opacity: 0.9;
+}
+
+.wb-btn--small {
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+/* 状态灯徽章 */
+.wb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--openui-sunk);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.6;
+  background: var(--openui-sunk-light);
+  white-space: nowrap;
+}
+
+.wb-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--openui-text-neutral-tertiary);
+}
+
+.wb-badge__label {
+  color: var(--openui-text-neutral-secondary);
+}
+
+.wb-badge__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.wb-badge--ok .wb-badge__dot {
+  background: var(--openui-text-success-primary);
+}
+
+.wb-badge--warn .wb-badge__dot {
+  background: var(--openui-text-alert-primary);
+}
+
+.wb-badge--danger .wb-badge__dot {
+  background: var(--openui-text-danger-primary);
+}
+
+/* 连接面板 */
+.wb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.wb-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-panel__title,
+.wb-terminal__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--openui-text-neutral-secondary);
+}
+
+.wb-panel__hint,
+.wb-panel__error,
+.wb-terminal__empty {
+  font-size: 12px;
+  color: var(--openui-text-neutral-secondary);
+}
+
+.wb-panel__error {
+  color: var(--openui-text-danger-primary);
+}
+
+.wb-ports {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.wb-port {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--openui-sunk);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--openui-foreground);
+  cursor: pointer;
+}
+
+.wb-port:hover {
+  background: var(--openui-highlight-subtle);
+}
+
+.wb-port--selected {
+  border-color: var(--openui-text-brand);
+  box-shadow: inset 0 0 0 1px var(--openui-text-brand);
+}
+
+.wb-port__state {
+  font-size: 10px;
+}
+
+.wb-port__state--open {
+  color: var(--openui-text-success-primary);
+}
+
+.wb-port__state--closed {
+  color: var(--openui-text-neutral-tertiary);
+}
+
+.wb-port__id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wb-port__name {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-port__label {
+  font-size: 11px;
+  color: var(--openui-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-port__baud {
+  font-size: 11px;
+  color: var(--openui-text-neutral-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wb-config {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wb-config__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--openui-text-neutral-secondary);
+}
+
+.wb-config__field select {
+  border: 1px solid var(--openui-sunk);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: 12px;
+  background: var(--openui-foreground);
+  color: var(--openui-text-neutral-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-config__current {
+  font-size: 11px;
+  color: var(--openui-text-neutral-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* 终端流 */
+.wb-terminal {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--openui-sunk);
+  border-radius: 12px;
+  background: var(--openui-background);
+  overflow: hidden;
+}
+
+.wb-terminal__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--openui-sunk);
+}
+
+.wb-terminal__count {
+  font-size: 11px;
+  color: var(--openui-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-terminal__spacer {
+  flex: 1;
+}
+
+.wb-terminal__scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.wb-term-line {
+  display: grid;
+  grid-template-columns: 92px 36px minmax(0, 1fr);
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.wb-term-line__t {
+  color: var(--openui-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-term-line__dir {
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding-top: 1px;
+}
+
+.wb-term-line__text {
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--openui-text-neutral-primary);
+}
+
+.wb-term-line--tx .wb-term-line__dir,
+.wb-term-line--tx .wb-term-line__text {
+  color: var(--openui-text-brand);
+}
+
+.wb-term-line--rx .wb-term-line__dir,
+.wb-term-line--rx .wb-term-line__text {
+  color: var(--openui-text-success-primary);
+}
+
+.wb-term-line--sys .wb-term-line__dir,
+.wb-term-line--sys .wb-term-line__text {
+  color: var(--openui-text-alert-primary);
+}
+
+/* 模式开关（ThreadHeader.end / MobileHeader.actions 内嵌，尺寸克制） */
+.wb-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--openui-sunk);
+  border-radius: 999px;
+  background: var(--openui-foreground);
+}
+
+.wb-mode-switch__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--openui-text-neutral-secondary);
+  cursor: pointer;
+}
+
+.wb-mode-switch__opt:hover:not(:disabled) {
+  background: var(--openui-highlight-subtle);
+}
+
+.wb-mode-switch__opt[aria-pressed="true"] {
+  background: var(--openui-inverted-background);
+  color: var(--openui-text-accent-primary);
+}
+
+.wb-mode-switch__opt:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.wb-mode-switch__opt[aria-pressed="true"]:disabled {
+  opacity: 1;
+}
+
+.wb-mode-switch__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.9;
+}
+
+/* 聊天舱错误回退 */
+.wb-cabin-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+}
+
+.wb-cabin-fallback__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.wb-cabin-fallback__hint {
+  font-size: 12px;
+  color: var(--openui-text-neutral-secondary);
+}
+
+/* 窄屏：侧区折到上方（限高内滚），聊天舱占满剩余高度 */
+@media (max-width: 900px) {
+  .workbench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .workbench__side {
+    border-right: 0;
+    border-bottom: 1px solid var(--openui-sunk);
+    max-height: 46dvh;
+    overflow-y: auto;
+  }
+
+  .wb-terminal {
+    min-height: 200px;
+  }
+}

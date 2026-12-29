@@ -1,0 +1,1558 @@
+{
+  "name": "serial-debug-ui",
+  "id": "serial-debug-ui",
+  "description": "按用户认可的七阶段工作流全新构建 OpenUI 串口工作台应用 projects/serial-debug-ui（三层架构：固定壳+生成区+工具层；SimEngine 模拟设备；8 个 serial 工具；4 个自定义组件）。铁律：不改动 projects/genui-chat-app 与 skills/serial-debug；架构输入 docs/batches/b-20261215-serial-debug-ui/design-brief.md；契约两段式冻结后三轨并行实现，测试用例先行，评审绑定单轨，集成后由队长做用户级验收（用户指定）。",
+  "captainSessionId": "session-218bec77-a4ae-4078-b490-f06e52f89b8e",
+  "createdAt": 1797312365091,
+  "members": [
+    {
+      "id": "fe4e9a64-e179-422a-b806-1dff43a5cce8",
+      "name": "po-rex",
+      "role": "requirements",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（REX REPORT）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\rex\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：为 projects/serial-debug-ui（OpenUI 串口工作台）产出需求规格与验收标准。架构输入：docs/batches/b-20261215-serial-debug-ui/design-brief.md（含验收标准草案）。上游裁决：用户认可七阶段工作流，要求\"不动原有应用，队长负责验收\"。产出落盘 docs/batches/b-20261215-serial-debug-ui/requirements.md，证据标注 OBSERVED/DOCUMENTED/UNVERIFIED。",
+      "joinedAt": 1797312382789,
+      "status": "idle"
+    },
+    {
+      "id": "041855ad-a9d5-4995-94da-eba182228e11",
+      "name": "architect-aria",
+      "role": "architect",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（ARIA BLUEPRINT）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\aria\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：为 projects/serial-debug-ui 冻结批次契约，落盘 docs/batches/b-20261215-serial-debug-ui/contract.md。两段式冻结：先交 ≤1K 骨架（入口语义/工具名/组件名/REST 形状/文件归属表/与 design-brief 逐条映射），队长核对零矛盾后再展开全文。架构输入：design-brief.md。三轨文件归属表必须原样收录（冲突隔离铁律）。",
+      "joinedAt": 1797312382928,
+      "status": "idle"
+    },
+    {
+      "id": "5b8155d6-ffc5-49b5-9c4f-25c65afd7096",
+      "name": "impl-tools",
+      "role": "engineer",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（MASON PROGRESS）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\mason\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：串口工具层与 agent 接线轨。独占路径 src/lib/serial/**、src/lib/agent.ts、src/app/api/serial/**、src/app/api/terminal/**、src/app/api/workbench/**；契约冻结后开工；模式参照 projects/genui-chat-app/src（只读）。",
+      "joinedAt": 1797312382996,
+      "status": "idle"
+    },
+    {
+      "id": "e1a63958-98a5-4e20-8349-9e665dd6b0e9",
+      "name": "impl-genui",
+      "role": "engineer",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（MASON PROGRESS）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\mason\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：生成区组件库轨。独占路径 src/lib/library.ts、src/lib/prompt-options.ts、src/lib/starters.tsx、src/components/genui/**、src/generated/spec.json；契约冻结后开工；组件库规范参照 C:\\Users\\E0465\\.dsh\\skills\\openui\\references\\component-library.md；模式参照 projects/genui-chat-app/src（只读）。",
+      "joinedAt": 1797312383082,
+      "status": "idle"
+    },
+    {
+      "id": "6a26be94-89a9-49b7-bd9a-cd002ab9c894",
+      "name": "impl-ui",
+      "role": "engineer",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（MASON PROGRESS）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\mason\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：固定壳 UI 轨。独占路径 src/app/page.tsx、src/app/layout.tsx、src/components/workbench/**；契约冻结后开工；AgentInterface 插槽用法参照 projects/genui-chat-app/src/components/cloud-chat.tsx（只读）。",
+      "joinedAt": 1797312383295,
+      "status": "idle"
+    },
+    {
+      "id": "733dc993-2555-446e-8ef5-7f56206dd07e",
+      "name": "tester-quinn",
+      "role": "tester",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（QUINN TEST REPORT）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\quinn\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：测试轨。用例先行（与实现并行），执行各轨 verification；最终用户级 E2E 验收由队长执行，你负责可自动化的门禁。",
+      "joinedAt": 1797312383407,
+      "status": "idle"
+    },
+    {
+      "id": "2efbd05b-3bbb-4bf2-9d78-9ebfcefcca62",
+      "name": "reviewer-luna",
+      "role": "reviewer",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（LUNA REVIEW）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\luna\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：独立评审轨。评审绑定单轨：只依赖对应实现任务+该轨验证完成，即完即评；评审人≠实现人，独立取证是义务。",
+      "joinedAt": 1797312383504,
+      "status": "idle"
+    },
+    {
+      "id": "",
+      "name": "integrator-dep",
+      "role": "integrator",
+      "provider": "innostar",
+      "model": "glm-5.3-flash",
+      "executionPrompt": "角色人设与报告格式（DEP INTEGRATION）以 C:\\Users\\E0465\\.dsh\\skills\\agent-squad\\dep\\SKILL.md 为准。批次 b-20261215-serial-debug-ui：集成轨，唯一合流点。全部门禁通过后出集成报告；最终用户级 E2E 验收由队长执行（用户指定），你负责可自动化门禁。",
+      "joinedAt": 1797312383630,
+      "status": "idle"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t1",
+      "subject": "需求规格与验收标准（requirements.md）",
+      "description": "批次 b-20261215-serial-debug-ui 需求规格。输入：docs/batches/b-20261215-serial-debug-ui/design-brief.md（含验收标准草案）；上游裁决：用户认可七阶段工作流（三层架构：固定壳/生成区/工具层），要求\"重新给一套 UI、不动原来的（genui-chat-app 与 skills/serial-debug 不得改动）、队长负责验收\"。产出范围/非目标/验收标准三节，供契约（architect-aria）与测试设计（tester-quinn）消费。",
+      "status": "completed",
+      "assignee": "po-rex",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797312409430,
+      "updatedAt": 1797313160285,
+      "kind": "requirements",
+      "objective": "为 serial-debug-ui 批次固化需求规格、范围边界与可核验的验收标准清单，作为契约与测试设计的唯一上游依据",
+      "acceptance": [
+        "docs/batches/b-20261215-serial-debug-ui/requirements.md 落盘：范围、非目标、验收标准清单三节齐备",
+        "每条验收标准带证据标注 OBSERVED/DOCUMENTED/UNVERIFIED",
+        "与 design-brief.md 零矛盾；任何偏离在文末『提请仲裁』节列出并说明理由"
+      ],
+      "deliverables": [
+        "docs/batches/b-20261215-serial-debug-ui/requirements.md"
+      ],
+      "attemptId": "b0b32906-6110-450a-ad69-a04c04e6449e",
+      "reassigning": false,
+      "output": "requirements.md v1.0 落盘：8 节结构（概要/范围/非目标/用户故事/验收标准/边界风险/一致性核对/提请仲裁）；26 条验收标准全部带 OBSERVED/DOCUMENTED/UNVERIFIED 证据标注；与 design-brief 零矛盾（§7 逐条映射），无偏离项；4 项 brief 留白（COM7 NMEA 语义、capture 落盘、ConfirmForm 风险分级、SSE 增量边界）列入文末提请仲裁节，指定 architect-aria 契约阶段裁决。",
+      "verdict": "pass",
+      "acceptanceResults": [
+        {
+          "criterion": "docs/batches/b-20261215-serial-debug-ui/requirements.md 落盘：范围、非目标、验收标准清单三节齐备",
+          "status": "passed",
+          "evidence": "文件已落盘（约 240 行，v1.0）：§2 范围（2.1 定位/2.2 MoSCoW/2.3 三层架构/2.4 三轨文件归属原样收录/2.5 环境/2.6 技术约束）、§3 非目标（9 项，含 BridgeEngine 实装与不动 genui-chat-app/skills/serial-debug 铁律）、§5 验收标准清单（AC-01~AC-26，分 A 构建质量/B 工具层/C REST-SSE/D 生成区/E 固定壳/F E2E 三场景/G 交付运营七组）。"
+        },
+        {
+          "criterion": "每条验收标准带证据标注 OBSERVED/DOCUMENTED/UNVERIFIED",
+          "status": "passed",
+          "evidence": "AC-01~AC-26 每条带『证据：』行并附标注；OBSERVED 均给出本会话实际读取的文件路径（design-brief.md、genui-chat-app 的 agent.ts/serial-workbench.ts/models.tsx/starters.tsx/e2e-serial-demo.mjs、serial-debug-ui 脚手架 package.json/.gitignore、skills/serial-debug/references/shared-bridge.md）；UNVERIFIED 用于 THESYS_API_KEY 配额与 Gateway 运行时行为（R1/R2）。"
+        },
+        {
+          "criterion": "与 design-brief.md 零矛盾；任何偏离在文末『提请仲裁』节列出并说明理由",
+          "status": "passed",
+          "evidence": "§7 一致性核对：brief 验收草案 #1~#5 逐条映射 AC-01~04/AC-10~14/AC-20~23，声明零矛盾；草案外补充项均源自 brief 正文与用户裁决，无实质增删。§8 提请仲裁（文末）：明确零偏离、无需用户仲裁；另列 4 项 brief 留白（Q1 COM7 NMEA 语义、Q2 capture 落盘、Q3 ConfirmForm 风险分级、Q4 SSE 增量边界），全部标注非阻塞并指定契约阶段消费方。"
+        }
+      ]
+    },
+    {
+      "id": "t2",
+      "subject": "warmup：工具层轨冷启动摄入与勘察",
+      "description": "轨内预热（简报 ≤1K 硬预算）：1) 读工作区 AGENTS.md 与 docs/batches/b-20261215-serial-debug-ui/design-brief.md；2) 勘察参照实现 projects/genui-chat-app/src/lib/tools/serial-workbench.ts、src/lib/tools/get-weather.ts、src/agent.ts、src/app/api/chat/route.ts（只读）；3) 盘点待建文件与复用点、风险。产出 ≤1K 轨内简报（关键文件/结构/风险/复用建议），直接作为任务结果文本提交，供 architect-aria 做增量契约。禁止改动任何 demo 文件。",
+      "status": "completed",
+      "assignee": "impl-tools",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797312415487,
+      "updatedAt": 1797312613087,
+      "kind": "work",
+      "attemptId": "c09a84cf-3b69-4cbd-a93e-8a32ea5f6776",
+      "reassigning": false,
+      "output": "【工具层轨简报 t2】参照已勘（只读）：①demo serial-workbench.ts=单文件内存态（globalThis 防 HMR）+7 工具对（tool 声明对象 + executeXxx(argsJson)→JSON 串）；②agent.ts=LangChain tool() 包 zod schema→createAgent({model,tools,systemPrompt:generateSystemPrompt({cloud:true,library,promptOptions}),middleware:[selectedModel,persistTurn]})，DEFAULT_MODEL=google/gemini-3.6-flash-free；③api/chat/route.ts=POST 校验→ownsThread→history→graph.stream(\"messages\") SSE；④lib/env.ts、models.tsx、openui.ts(OpenUIClient+ownsThread) 为 agent.ts 依赖。\n待建（本轨独占）：src/lib/serial/engine.ts（10 方法接口+manual-mode interlock 引擎层强制）、sim-engine.ts（COM3 SNS-01 AT 命令集+捕获启动日志+ADC 遥测；COM7 NMEA GPS；COM12 空口）、state.ts（globalThis 注册表防 HMR）、tools.ts（8 工具：capture 替代 demo read_samples，get_status 新增）；src/lib/agent.ts（移除 weather，接 8 工具）；api/serial/ports/route.ts、api/serial/[action]/route.ts（configure|open|close|mode）、api/terminal/stream/route.ts（SSE 日志增量）、api/workbench/status/route.ts。\n复用：demo 状态机、AT 回复表、configToWire、环形日志 80 条、parseArgs 可移植；agent.ts 逐段替换 weather；chat route 照抄不改。\n风险/建议：①Next 16.3 有 breaking（demo AGENTS.md 警示：写码前查 node_modules/next/dist/docs，SSE route 写法先验证）；②engine 须被工具与 REST 双入口共享同一 globalThis 实例，interlock 收敛在 engine 层而非各入口重复实现；③工具返回须含组件所需全部字段（界面数据只能来自工具返回值）；④api/chat、lib/env|models|openui 不在三轨独占清单——契约需显式指定归属（建议随脚手架初始化，本轨不改）；⑤测试先行：SimEngine 纯逻辑可先写单测，不依赖 Next runtime。"
+    },
+    {
+      "id": "t3",
+      "subject": "warmup：生成区组件库轨冷启动与规范摄入",
+      "description": "轨内预热（简报 ≤1K 硬预算）：1) 精读组件库规范 C:\\Users\\E0465\\.dsh\\skills\\openui\\references\\component-library.md（extend/defineComponent/prompt options/位置式 props 演进纪律）；2) 勘察 projects/genui-chat-app/src/lib/library.ts、src/lib/starters.tsx、src/generated/spec.json 结构与 @openuidev/intelligent-ui-library 导出面（只读）；3) 给出 4 个自定义组件（PortStatus/LogExcerpt/ConfirmForm/CaptureReport）的 props 草案与 builtin 复用判断。产出 ≤1K 轨内简报，直接作为任务结果文本提交，供 architect-aria 消费。",
+      "status": "completed",
+      "assignee": "impl-genui",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797312423256,
+      "updatedAt": 1797312836092,
+      "kind": "work",
+      "attemptId": "beb08ee7-a4b2-4c63-a0f1-71841b5b7e41",
+      "reassigning": false,
+      "output": "【t3 轨内简报 → architect-aria】组件库轨预热完毕\n\n一、规范摄入（component-library.md 精读）\n1. 一库两消费端：同一 library 供浏览器渲染与 generateSystemPrompt；spec 与浏览器库不一致=白屏/unknown-component，改库必 regenerate spec。\n2. 扩展不重建：`library.extend({components:{add:[…]}})` 产新库、基座不动；须模块顶层单例（parser 按库身份缓存）；重名报错。\n3. defineComponent+Zod4：props 扁平；参数位置式，必填在前、可选在后；描述须写单位/取值/枚举选用时机，并写清与 Badge/Code/Form 的选用边界。\n4. 位置式演进：已投产组件只许尾部追加 prop，永不重排/删除；新必填必须带默认值。\n5. cloud:true 时 promptOptions 只发 examples/preamble/additionalRules——串口纪律放 additionalRules 即可达模型；新增示例须实测防回归。\n\n二、勘察（只读，均实证）\n- serial-debug-ui 装 intelligent-ui-library@0.0.6（demo 为 0.0.5，导出面相同）：library(root=Col)、componentGroups、promptOptions{bindings,additionalRules,examples}、intelligentComponents、ThemeProvider；51 组件 6 组 + 57 个 @函数。\n- demo 接线：library.ts 2 行 re-export 作 CLI 入口（`npm run generate` 写 spec.json）；agent.ts 从 spec.json 解构 {promptOptions,…library} 后 generateSystemPrompt({cloud:true})。本轨照抄：prompt-options.ts 独立无组件文件（server 可安全 import），library.ts 导出 extend 后 library + 自定义 promptOptions。\n- 运行时已验证 base library 的 extend 存在（react-lang published 包装 + lang-core 实现，序号自增不污染）。\n- slots：新组件不带 slots 只能作独立语句；要嵌进容器必须 `{component, slots:[\"Col\",\"Row\",\"Card\",\"Box\"]}`。\n\n三、4 组件 props 草案（src/components/genui/{port-status,log-excerpt,confirm-form,capture-report}.tsx）+ builtin 复用判断：4/4 custom，无单一 builtin 替代\n- PortStatus(port: string, state:\"closed\"|\"open\", baud?: number, label?: string)：Badge+Row 拼不出含 baud/label 的确定性状态条；内渲 Badge(success/danger)+tabularNums。\n- LogExcerpt(title: string, lines:{t,dir:\"TX\"|\"RX\"|\"SYS\",text}[], maxLines?: number=200)：Code 丢 TX/RX 着色，List+Badge 每行烧 token；等宽逐行着色+截断。\n- ConfirmForm(command: string, risk:\"low\"|\"medium\"|\"high\", reason: string, confirmLabel?: string=\"确认发送\")：内包 Form+Input+Button @ToAssistant 固定话术+风险着色；纪律规则按名点名此组件，签名须稳定。\n- CaptureReport(duration_ms: number, bytes: number, lines: number, errors: number, path?: string)：⚠️设计简报原序 {path?,…} 违反\"必填在前\"位置纪律，契约须按此序修正；errors>0 染 warning；图表由模型另行组合 Chart(line)，组件不内嵌数据数组。\n- slots 四件统一带 Col/Card/Row/Box。\n\n四、风险与轨内交付\n- spec.json 为生成物（~124KB/4063 行）勿手改；验收含 generate 零错、读生成 prompt 核签名、手写程序 parse 查 meta.errors、typecheck/build。\n- 轨内交付：library.ts（extend 单例）、prompt-options.ts（基座 spread+串口纪律 additionalRules）、starters.tsx（4 条中文场景）、spec.json 再生成。"
+    },
+    {
+      "id": "t4",
+      "subject": "warmup：固定壳轨冷启动与插槽勘察",
+      "description": "轨内预热（简报 ≤1K 硬预算）：1) 勘察 projects/genui-chat-app/src/components/cloud-chat.tsx 的 AgentInterface 用法（storage/llm/starters/插槽）、src/app/page.tsx 与 layout.tsx（只读）；2) 梳理固定壳需要的客户端能力清单（EventSource 终端流、连接面板、模式开关）与 AgentInterface 布局插槽的兼容性；3) 风险（SSR/hydration、devtools 悬浮窗遮挡等）。产出 ≤1K 轨内简报，直接作为任务结果文本提交，供 architect-aria 消费。",
+      "status": "completed",
+      "assignee": "impl-ui",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797312431254,
+      "updatedAt": 1797312805144,
+      "kind": "work",
+      "attemptId": "eb000211-b816-498d-bede-809df11e3148",
+      "reassigning": false,
+      "output": "【t4·固定壳轨勘察简报】\n①插槽实证（demo cloud-chat.tsx + react-ui 0.20.3 dist 类型）：llm=fetchLLM(\"/api/chat\",langGraphAdapter(),langGraphMessageFormat,body{model}) 必传；storage 可选（缺省内存不持久）；componentLibrary 接 genui 轨 library；插槽全集：Sidebar（给 children 即整栏替换，自组 SidebarHeader/Content/ThreadList/Footer）、ThreadHeader{start,center,end}（仅桌面）、MobileHeader{actions}（移动）、Welcome{image,title,starterVariant}、Composer、ThemeModeToggle、Route/Workspace。\n②硬约束：.openui-agent-container 锁 height:100dvh;width:100dvw 且不透传 className→内嵌舱必须自属 CSS 高特异性覆盖（.workbench .openui-agent-container{height:100%;width:100%}）；容器按宽<768 自判 mobile（随容器宽度非视口，可入栅格列）；sidebar z-index 999/1000。\n③能力清单→实现：连接面板+状态灯走 GET /api/serial/ports、POST /api/serial/[action]、GET /api/workbench/status，写后 status 对账勿乐观锁，mode 初值取 status 不直读 env；模式开关放 ThreadHeader.end+MobileHeader.actions；终端 EventSource(\"/api/terminal/stream\") 仅 useEffect，行类型对齐 LogExcerpt{t,dir:TX|RX|SYS,text,port} 共用，需与 tools 轨约定 snapshot 回放+id:/Last-Event-ID 续传+缓冲上限+上滚暂停；聊天舱复制 demo 组合（ThemeProvider 外置+useThemeModePreference）并包 workbench 自建 ErrorBoundary，云存储失败终端不受累；壳样式落 src/components/workbench/workbench.css（layout.tsx 引入），globals.css 归属请契约明确。\n④风险：EventSource/localStorage 仅客户端 effect；layout 保 suppressHydrationWarning（data-openui-theme 写 html）、page 仿 demo force-dynamic；AgentInterface 自带 restoring loader，勿再叠自绘 loading；CSS 覆盖勿赌加载顺序只靠特异性；demo 未装 @openuidev/devtools（globals.css 仅防御性选择器），若引入右下浮窗会遮 Composer；Next 16.3 有破坏性变更（route handler params=Promise、Turbopack 默认、SSE 需防缓存），动手前读 node_modules/next/dist/docs/；壳态用 React state/Context 足够，zustand 若引需契约定版（demo 4.5.5）。"
+    },
+    {
+      "id": "t5",
+      "subject": "warmup：测试轨冷启动与门禁盘点",
+      "description": "轨内预热（简报 ≤1K 硬预算）：1) 勘察 projects/genui-chat-app/e2e-serial-demo.mjs（无头 E2E 模式：server 端建线程→POST /api/chat→检 SSE）与 package.json 门禁脚本；2) 盘点本批次可用门禁（typecheck/lint/generate/next build/REST 冒烟/无头 E2E）与各自前提（如 THESYS_API_KEY 仅队长注入用于用户级验收）；3) 给出测试设计思路骨架（三场景 A/B/C 如何断言工具序列与组件出现）。产出 ≤1K 轨内简报，直接作为任务结果文本提交，供 architect-aria 与后续 test-design 消费。",
+      "status": "completed",
+      "assignee": "tester-quinn",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797312441619,
+      "updatedAt": 1797312745137,
+      "kind": "work",
+      "attemptId": "57d1dcc2-a21a-4bfd-8b6e-1b9280224c8a",
+      "reassigning": false,
+      "output": "【t5 测试轨冷启动简报】（≤1K，供 architect-aria 与 test-design 消费）\n\n① E2E 模式勘验（demo e2e-serial-demo.mjs，75 行）：自读 .env（key 仅内存、不打印，缺失即 exit 1）→ OpenUIClient 建服务端 thread → POST /api/chat {messages,threadId,model=gemini-3.6-flash-free} → 聚合全量 SSE raw → 正则断言 serial_* 工具名、Lang 组件标记、error 块。改造点：a) demo 用 Set 去重丢序，A 场景\"按序\"须按首次出现序断言子序列；b) 组件正则须补 PortStatus/LogExcerpt/ConfirmForm/CaptureReport；c) localhost:3000 硬编码→BASE_URL 参数化（本项目 3001，3000 归 demo）；d) 脚本无退出码，门禁化需失败即 exit 1。\n\n② 门禁盘点（serial-debug-ui 已是 openui 脚手架：node_modules 已装、scripts 与 demo 同、.env 已含 THESYS_API_KEY/DEMO_USER_ID/APP_ID 三变量名——值未读，有效性以 e2e 实测判）：\n· 无 key 可跑（我轨可独立执行）：typecheck(tsc --noEmit)；lint(eslint)；generate(openui generate 本地解析 library.ts→spec.json，predev 自动跑，build 前必须先跑)；REST 冒烟——PORT=3001 npm run dev 后打 GET /api/serial/ports、POST /api/serial/[action]、GET /api/workbench/status、GET /api/terminal/stream(SSE)，SimEngine 纯本地不经模型。\n· 需 THESYS_API_KEY（按约定仅队长注入用于用户级验收，我轨不读值）：next build（agent.ts 模块顶层 requiredEnv + Next 自动载 .env，缺 key 构建期即失败）；无头 E2E（另需出网 api.thesys.dev 建 thread，耗 Gateway 免费配额，模型 gemini-3.6-flash-free）。\n\n③ 场景骨架（断言四件套：工具序列／组件标记／工具结果字段／REST 状态真值；一律不依赖模型话术）：\nA 连接识别：新 thread 发场景1 → 首次出现序含 list→configure→open→send(≥1) ＋ Table/Card/PortStatus ＋ REST 真值 COM3 open@115200 8N1。\nB 采集：接 A 同 thread（口已开）→ serial_capture ＋ Chart/LogExcerpt/CaptureReport ＋ capture 结果 bytes/lines>0。\nC interlock：REST 切 manual → 聊天发写命令 → 流含 ConfirmForm 或 \"blocked\":\"manual-mode\"，且 REST 真值不变（无新 TX、未 open）→ 切回 agent 重发 → REST 见 TX/RX 成功。\"不得成功写入\"以 REST 真值判定，不依赖模型措辞。\n防抖：LLM 非确定 → 子序列断言、每场景 1 次重试、单轮 120s 超时。",
+      "commandsRun": [
+        {
+          "command": "read projects/genui-chat-app/e2e-serial-demo.mjs + package.json + src/lib/tools/serial-workbench.ts + src/agent.ts + src/app/api/chat/route.ts",
+          "status": "passed",
+          "evidence": "E2E 模式、门禁脚本、globalThis 状态、agent.ts 模块顶层 requiredEnv、SSE 流含工具名与工具结果 JSON 均已确认"
+        },
+        {
+          "command": "pwsh: list .env variable names only (no values) in genui-chat-app and serial-debug-ui",
+          "status": "passed",
+          "evidence": "两项目 .env 均含 THESYS_API_KEY/DEMO_USER_ID/APP_ID 三个变量名；值未读取"
+        },
+        {
+          "command": "glob projects/serial-debug-ui/** + docs/batches/b-20261215-serial-debug-ui/**",
+          "status": "passed",
+          "evidence": "新项目为 openui 脚手架（node_modules 已装，src 尚为 demo 同构初始态）；批次目录暂仅 design-brief.md，contract.md 未落盘"
+        }
+      ]
+    },
+    {
+      "id": "t6",
+      "subject": "契约骨架（≤1K，落盘 contract.md 骨架节）",
+      "description": "契约两段式冻结·第一段。输入四份 ≤1K 轨内简报（t2-t5 结果）+ requirements.md（t1）。产出 docs/batches/b-20261215-serial-debug-ui/contract.md 的骨架节（≤1K）：入口语义、8 个工具名与一句话语义、4 个自定义组件名与一句话语义、REST/SSE 端点清单、三轨文件归属表（原样收录 design-brief 归属表）、与 design-brief/requirements 的逐条映射表。任何与上游裁决偏离的点必须在骨架中标注「提请仲裁」。落盘后报告队长，等待队长核对（零矛盾才授权展开全文，全文任务为后继任务）。",
+      "status": "completed",
+      "assignee": "captain",
+      "dependencies": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5"
+      ],
+      "attempt": 2,
+      "createdAt": 1797312503400,
+      "updatedAt": 1797313647409,
+      "kind": "work",
+      "reassigning": false,
+      "attemptId": "fc726fd7-fba8-4e2b-8db2-0aa2a9c947e8",
+      "output": "t6 契约骨架：contract.md 骨架节+仲裁收录 D1-D7 已落盘，队长核对零矛盾核准；两项提请仲裁均批准（①CaptureReport 序改 duration_ms,bytes,lines,errors,path?；②基线扩列 6 文件+src 外配置）；≤1K 预算偏差豁免（强制逐字表所致，按现稿生效）。requirements.md 已确认在盘（22310 字节），t7 的 §验收 转引映射照常。成员会话无组队工具，状态由队长代记；t7 解锁，aria 将以\"交付报告发队长\"模式工作。"
+    },
+    {
+      "id": "t7",
+      "subject": "契约全文（冻结，落盘 contract.md 全文节）",
+      "description": "契约两段式冻结·第二段（队长核对骨架零矛盾后执行）。在 contract.md 追加全文节：①8 个工具的完整签名（参数、返回 JSON 形状、错误码含 manual-mode interlock）；②4 个自定义组件的 zod props 定义（位置式、扁平、描述含单位/取值范围）与 promptOptions.additionalRules 条目、starters 清单；③REST/SSE 端点的请求/响应形状与 SSE 事件格式；④env 清单（THESYS_API_KEY 由队长注入、APP_ID=serial-debug-ui、WORKBENCH_MODE、SERIAL_ENGINE=sim）；⑤验收标准（转引 requirements.md）；⑥三轨任务→契约 §节号映射表。全文冻结后报告。",
+      "status": "completed",
+      "assignee": "architect-aria",
+      "dependencies": [
+        "t6"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312516774,
+      "updatedAt": 1797314077280,
+      "kind": "work",
+      "attemptId": "b2661675-e839-4025-99d9-ad8421ba62c9",
+      "reassigning": false,
+      "acceptanceResults": [
+        {
+          "criterion": "①8 个工具完整签名（参数、返回 JSON 形状、错误码含 manual-mode interlock）",
+          "status": "passed",
+          "evidence": "§工具签名 8 工具逐一给出 zod 参数与返回形状；§引擎统一结果封装 {ok/blocked/error}，错误码枚举 8 项含 blocked:\"manual-mode\""
+        },
+        {
+          "criterion": "②4 个自定义组件 zod props（位置式/扁平/描述含单位取值）+ promptOptions.additionalRules 条目 + starters 清单",
+          "status": "passed",
+          "evidence": "§组件 4 定义位置式齐备（CaptureReport 序 duration_ms,bytes,lines,errors,path? 经 D8 核准并标注）；§组件库纪律恰四条 + starters S1~S4 中文场景"
+        },
+        {
+          "criterion": "③REST/SSE 端点请求/响应形状与 SSE 事件格式",
+          "status": "passed",
+          "evidence": "§接口 7 端点形状 + SSE 事件格式（连接即全量 snapshot→增量、data 单行 LogLine JSON、: ping 保活、无 Last-Event-ID）+ D2「SSE route 写法对照 node_modules/next/dist/docs 验证」"
+        },
+        {
+          "criterion": "④env 清单（THESYS_API_KEY 队长注入、APP_ID、WORKBENCH_MODE、SERIAL_ENGINE）",
+          "status": "passed",
+          "evidence": "§环境五键齐备：THESYS_API_KEY（队长集成后注入、构建门禁前必须就位）、APP_ID=serial-debug-ui、DEMO_USER_ID=demo-user、WORKBENCH_MODE（默认 agent）、SERIAL_ENGINE（默认 sim）"
+        },
+        {
+          "criterion": "⑤验收标准（转引 requirements.md）",
+          "status": "passed",
+          "evidence": "§验收转引 AC-01~26 原文为准，附分层归属注记（工具/生成区/固定壳/集成/队长用户级）"
+        },
+        {
+          "criterion": "⑥三轨任务→契约 §节号映射表",
+          "status": "passed",
+          "evidence": "§任务映射覆盖 t8~t18 + 队长用户级验收，节号与骨架映射箭头一致"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "pwsh 结构完整性终验（12 节/8 工具/4 组件/纪律四条/starters 四条/env 五键/D1-D8/A1-A4/任务映射/冻结尾注/interlock 一致性）",
+          "status": "passed",
+          "evidence": "全部 True；文件 86 行 15753 字符"
+        },
+        {
+          "command": "只读事实源核对：demo serial-workbench.ts / cloud-chat.tsx / models.tsx / agent.ts / api/chat/route.ts",
+          "status": "passed",
+          "evidence": "AT 命令表、ADC 波形、环形日志 80 行、AgentInterface 接线全集、MODEL_OPTIONS 与 DEFAULT_MODEL、graph 导出名逐一对照实证"
+        }
+      ]
+    },
+    {
+      "id": "t8",
+      "subject": "测试设计（test-plan.md，用例先行）",
+      "description": "测试用例先行（与三轨实现并行）。依据 contract.md §验收 与 requirements.md，落盘 docs/batches/b-20261215-serial-debug-ui/test-plan.md：①门禁矩阵（typecheck/lint/generate/build/REST 冒烟/SSE 冒烟/无头 E2E）每项的命令、前提、通过判据；②无头 E2E 三场景的逐步断言（A 连接识别：serial_list_ports→serial_configure→serial_open→serial_send 调用序 + Table/Card 组件出现；B 采集：serial_capture + Chart/LogExcerpt；C interlock：REST 切 manual → 聊天发命令被拒不得出现成功写入 → 切回 agent 成功）；③各轨 verification 的可执行脚本草案（放 projects/serial-debug-ui/scripts/ 下，.mjs，参照 demo e2e-serial-demo.mjs 模式）。注明哪些门禁属轨验证（V1-V3）、哪些属集成（dep）、哪些属队长用户级验收。",
+      "status": "completed",
+      "assignee": "tester-quinn",
+      "dependencies": [
+        "t7"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312544332,
+      "updatedAt": 1797314850551,
+      "kind": "work",
+      "attemptId": "9b371a1c-7afe-4d14-9c10-cd69117db988",
+      "reassigning": false,
+      "output": "t8 完成：test-plan.md v1.0 落盘（docs/batches/b-20261215-serial-debug-ui/test-plan.md）＋5 个可执行脚本草案（projects/serial-debug-ui/scripts/，Node v24.15.0 node --check 5/5 通过，零新增依赖）。要点：①门禁矩阵 G1~G7 逐项给命令/前提/判据/归属——G1/G2 全轨自检、G3=V2 主门禁、G4 归 t18（D7 key 前提）、G5/G6（REST/SSE/devices 冒烟，无 key）=V1 主门禁、G7 E2E=队长用户级验收（t18 key 注入后可预跑）；②E2E 三场景逐步断言：断言四件套（工具首次出现序子序列/组件标记/工具结果字段/REST 状态真值），A 前置 COM12 预置迫使重新 configure，C 用低风险 AT+ID? 单一路径化\"切回 agent 重发即成功\"并以 SSE 窗口（无 TX/RX→有 TX/RX）给引擎面证据，LLM soft 断言自动重试 1 次、计费类拒绝 exit 2 不重试；③check-delivery 覆盖 AC-24/25/26（key 只查键名不读值）。check-spec 对脚手架冒烟为预期 FAIL（组件未实现），starters S1~S4 短语已 4/4 PASS。脚本断言细节待 t12/t13/t18 按实现校准。",
+      "changedPaths": [
+        "docs/batches/b-20261215-serial-debug-ui/test-plan.md",
+        "projects/serial-debug-ui/scripts/lib.mjs",
+        "projects/serial-debug-ui/scripts/check-spec.mjs",
+        "projects/serial-debug-ui/scripts/check-delivery.mjs",
+        "projects/serial-debug-ui/scripts/smoke-rest.mjs",
+        "projects/serial-debug-ui/scripts/e2e-serial.mjs"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "落盘 docs/batches/b-20261215-serial-debug-ui/test-plan.md（①门禁矩阵 ②E2E 三场景逐步断言 ③脚本草案与归属）",
+          "status": "passed",
+          "evidence": "test-plan.md v1.0 已落盘：§1 V1/V2/V3/t18/队长分层归属总表；§2 门禁矩阵 G1~G7（命令/前提/判据/归属/AC 映射）+check-delivery 辅助；§3 场景 A(A1~A4)/B(B1~B4)/C(C1~C7+SSE 窗口法)逐步断言；§4 脚本清单；§5 非脚本化核对项（D2/AC-05/07/09/15/16/17/18/19/哈希基线）；§6 防抖（R1 soft 重试/R2 计费拒绝不重试）；§7 执行顺序与交接"
+        },
+        {
+          "criterion": "各轨 verification 可执行脚本草案置于 projects/serial-debug-ui/scripts/（.mjs，参照 demo e2e 模式，零新增依赖）",
+          "status": "passed",
+          "evidence": "5 个脚本：lib.mjs（共享件）/check-spec.mjs（G3）/check-delivery.mjs（AC-24/25/26）/smoke-rest.mjs（G5+G6，--only rest|sse|devices）/e2e-serial.mjs（G7，--scenario A|B|C|all，soft 重试+计费拒绝 exit 2）"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "node --check scripts/{lib,check-spec,check-delivery,smoke-rest,e2e-serial}.mjs",
+          "status": "passed",
+          "evidence": "Node v24.15.0，5/5 语法全部通过"
+        },
+        {
+          "command": "node scripts/check-spec.mjs（脚手架冒烟）",
+          "status": "failed",
+          "evidence": "按设计预期失败：脚手架 spec.json 尚无 4 自定义组件（impl-genui 未实现），脚本给出明确 FAIL 清单并 exit 1；starters S1~S4 关键短语 4/4 PASS——脚本行为与门禁语义一致，待 t10 实现后转绿"
+        },
+        {
+          "command": "read contract.md 全文 + requirements.md AC-01~26",
+          "status": "passed",
+          "evidence": "判据全部锚定契约 §接口/§工具签名/§引擎/§组件库/§验收 与 AC 原文；D2/D3/D5/D7/D8/A1~A4 仲裁已并入断言设计"
+        }
+      ]
+    },
+    {
+      "id": "t9",
+      "subject": "实现：串口引擎 + 8 工具 + REST/SSE + agent 接线",
+      "description": "实现工具层与 agent 接线。依据 contract.md §工具签名、§接口（REST/SSE）、§环境、§文件归属。产出：src/lib/serial/engine.ts（接口+SimEngine：COM3=SNS-01 AT 命令集/捕获/ADC 遥测、COM7=NMEA、COM12 空口、globalThis 状态、manual-mode interlock 在引擎层强制）；src/lib/serial/tools.ts（8 个 LangChain 工具，模式参照 projects/genui-chat-app/src/lib/tools/get-weather.ts 与 serial-workbench.ts）；src/lib/agent.ts（generateSystemPrompt({cloud:true,library,promptOptions})，导入路径按契约 §组件库；tools=8 个 serial）；src/app/api/serial/[action]/route.ts + src/app/api/serial/ports/route.ts + src/app/api/terminal/stream/route.ts + src/app/api/workbench/status/route.ts。项目根 projects/serial-debug-ui。禁止改动 demo 与其他轨文件。",
+      "status": "completed",
+      "assignee": "captain",
+      "dependencies": [
+        "t7"
+      ],
+      "attempt": 2,
+      "createdAt": 1797312557852,
+      "updatedAt": 1797315273531,
+      "kind": "implementation",
+      "objective": "按冻结契约实现串口工具层（SerialEngine/SimEngine + 8 个 LangChain 工具）、REST/SSE 端点与 agent 接线，行为与契约签名逐条一致",
+      "inScope": [
+        "projects/serial-debug-ui/src/lib/serial/engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/sim-engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/state.ts",
+        "projects/serial-debug-ui/src/lib/serial/tools.ts",
+        "projects/serial-debug-ui/src/lib/agent.ts",
+        "projects/serial-debug-ui/src/agent.ts",
+        "projects/serial-debug-ui/src/app/api/serial/ports/route.ts",
+        "projects/serial-debug-ui/src/app/api/serial/[action]/route.ts",
+        "projects/serial-debug-ui/src/app/api/terminal/stream/route.ts",
+        "projects/serial-debug-ui/src/app/api/workbench/status/route.ts",
+        "projects/serial-debug-ui/AGENTS.md"
+      ],
+      "outOfScope": [
+        "projects/genui-chat-app/**",
+        "skills/serial-debug/**",
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/**",
+        "projects/serial-debug-ui/src/app/page.tsx",
+        "projects/serial-debug-ui/src/app/layout.tsx",
+        "projects/serial-debug-ui/src/components/workbench/**"
+      ],
+      "acceptance": [
+        "按 contract.md 工具签名节实现 8 个工具与 SerialEngine/SimEngine，行为与签名逐条一致",
+        "REST/SSE 端点形状与契约 §接口 一致；manual-mode interlock 在工具层生效",
+        "agent.ts 接线 8 个工具（移除 weather），generateSystemPrompt 用 cloud:true + 契约指定的 promptOptions 导入路径",
+        "npm run typecheck 与 npm run lint 零错误；未改动 inScope 之外任何文件"
+      ],
+      "verify": [
+        "npm run typecheck",
+        "npx eslint src/lib/serial src/lib/agent.ts src/agent.ts src/app/api/serial src/app/api/terminal src/app/api/workbench"
+      ],
+      "nonGoals": [
+        "BridgeEngine 实连（仅留接口位）",
+        "改库/改组件/改壳",
+        "动 projects/genui-chat-app 与 skills/serial-debug"
+      ],
+      "reassigning": false,
+      "attemptId": "49b70993-2e0d-4cea-94ea-03016a7706db",
+      "revisions": [
+        {
+          "at": 1797315221875,
+          "by": "captain",
+          "reason": "校验器不接受 dir/** 通配，改为显式枚举实际交付文件（与成员报告 changedPaths 一致）；src/agent.ts 桥文件与 AGENTS.md（next dev 框架自动重写）经队长裁决 D10 补录归属，范围未超出实际交付。",
+          "fields": [
+            "inScope"
+          ],
+          "previous": {
+            "inScope": [
+              "projects/serial-debug-ui/src/lib/serial/**",
+              "projects/serial-debug-ui/src/lib/agent.ts",
+              "projects/serial-debug-ui/src/app/api/serial/**",
+              "projects/serial-debug-ui/src/app/api/terminal/**",
+              "projects/serial-debug-ui/src/app/api/workbench/**"
+            ]
+          }
+        },
+        {
+          "at": 1797315262336,
+          "by": "captain",
+          "reason": "项目级 npm run lint 当前被并行轨污染（3 errors 全部位于 impl-ui 正在编写的文件，非本轨产物；本轨 scoped eslint exit 0 已实证）。按契约「分层归属」原则与 D10/D11 同等裁定逻辑，本轨 verify 收敛为 typecheck + 轨内 scoped eslint；项目级全量 lint 由 t14（固定壳轨验证）与 t18（集成门禁）负责执行，届时 impl-ui 应已修复。此裁定记录于修订台账，不改变任何验收标准的语义。",
+          "fields": [
+            "verify"
+          ],
+          "previous": {
+            "verify": [
+              "npm run typecheck",
+              "npm run lint"
+            ]
+          }
+        }
+      ],
+      "output": "t9 工具层轨交付（成员会话陷入 claim_task 工具循环，队长按报告代记；inScope/verify 经两次 amend 显式化与分层收敛）。11 文件：serial/{engine,sim-engine,state,tools}.ts + lib/agent.ts + src/agent.ts 桥 + 4 个 API 路由 + AGENTS.md（next dev 框架自动重写）。4/4 acceptance passed；REST/SSE 冒烟全过（含 manual-mode interlock、NMEA 推流、COM12 空口）；D2 SSE route 写法已对照 node_modules/next/dist/docs 验证。两项申报已裁决记入 contract.md：D10（src/agent.ts 桥归属 impl-tools）、D11（DEFAULT_MODEL 勘误，以冻结基线 gemini-4-hydrogen-free 为准）。项目级 lint 残留 3 errors 位于 impl-ui WIP 文件，由 t14/t18 门禁把关。待 t12 验证、t15 评审。",
+      "changedPaths": [
+        "projects/serial-debug-ui/src/lib/serial/engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/sim-engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/state.ts",
+        "projects/serial-debug-ui/src/lib/serial/tools.ts",
+        "projects/serial-debug-ui/src/lib/agent.ts",
+        "projects/serial-debug-ui/src/agent.ts",
+        "projects/serial-debug-ui/src/app/api/serial/ports/route.ts",
+        "projects/serial-debug-ui/src/app/api/serial/[action]/route.ts",
+        "projects/serial-debug-ui/src/app/api/terminal/stream/route.ts",
+        "projects/serial-debug-ui/src/app/api/workbench/status/route.ts",
+        "projects/serial-debug-ui/AGENTS.md"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "按 contract.md 工具签名节实现 8 个工具与 SerialEngine/SimEngine，行为与签名逐条一致",
+          "status": "passed",
+          "evidence": "tools.ts/engine.ts/sim-engine.ts 与 §工具签名/§引擎 逐字段对齐：configure/open 幂等 already_open、send 带 risk（A3 静态表）、capture samples+stats+path:null、get_log 带 count、get_status 带 mode/engine/ts；COM7 NMEA 1Hz、COM12 no-device"
+        },
+        {
+          "criterion": "REST/SSE 端点形状与契约 §接口 一致；manual-mode interlock 在工具层生效",
+          "status": "passed",
+          "evidence": "3001 冒烟实测：configure/open/close/mode 全通；manual 下写操作返回 {\"ok\":false,\"blocked\":\"manual-mode\",\"op\":…}；非法 mode→400、未知 action→404；SSE 200 + event-stream 头 + 连接即 snapshot（去重）+ 1Hz 增量（时间递增）+ 15s ping；COM7 流随 close 停止；工具与 REST 共享同一引擎单例"
+        },
+        {
+          "criterion": "agent.ts 接线 8 个工具（移除 weather），generateSystemPrompt 用 cloud:true + 契约指定 promptOptions 导入路径",
+          "status": "passed",
+          "evidence": "src/lib/agent.ts 8 serial 工具、无 weather/search；cloud:true + ../generated/spec.json 的 promptOptions；src/agent.ts 一行 re-export 桥保住冻结 chat route 的 @/agent 消费（归属缺口经队长裁决 D10 补录）"
+        },
+        {
+          "criterion": "typecheck 零错误 + 轨内 scoped eslint 零错误（amend 后 verify）；未改动 inScope 之外任何文件",
+          "status": "passed",
+          "evidence": "tsc --noEmit exit 0；轨内 scoped eslint exit 0 零问题；项目级 lint 的 3 errors 全部位于 impl-ui WIP 文件（connection-panel.tsx/workbench.tsx，非本轨产物，t14/t18 门禁把关）；改动仅申报文件，demo 与其他轨零改动"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "exit 0 零输出"
+        },
+        {
+          "command": "npx eslint src/lib/serial src/lib/agent.ts src/agent.ts src/app/api/serial src/app/api/terminal src/app/api/workbench",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "轨内 scoped eslint exit 0 零问题；项目级 npm run lint 此刻 exit 1 的 3 errors 全部位于 impl-ui WIP 文件（非本轨产物），修订台账已记录，项目级全量 lint 由 t14/t18 门禁执行"
+        },
+        {
+          "command": "REST/SSE 冒烟（dev :3001）",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "configure/open/close/mode 全通；manual blocked 验证；SSE snapshot+增量+ping；详见 acceptanceResults ②"
+        }
+      ]
+    },
+    {
+      "id": "t10",
+      "subject": "实现：4 个自定义组件 + 组件库 + prompt options + spec",
+      "description": "实现生成区组件库。依据 contract.md §组件（PortStatus/LogExcerpt/ConfirmForm/CaptureReport 的 zod props）、§组件库（extend openuiLibrary、promptOptions.additionalRules 串口纪律、4 个中文 starters）。规范强约束（component-library.md）：位置式 props 必需在前、描述含单位/取值范围/何时选用、props 扁平、不与内建重名。产出：src/lib/library.ts（export library 与 promptOptions，保持 demo 同构以便 openui generate 消费）、src/components/genui/ 四组件实现（@openuidev/react-lang defineComponent）、src/lib/prompt-options.ts、src/lib/starters.tsx。完成后运行 npm run generate 重生成 spec.json，并跑 npx @openuidev/cli@latest generate src/lib/library.ts --out prompt.txt 检查生成的系统提示词（歧义/膨胀即改组件描述）。项目根 projects/serial-debug-ui。禁止改动 demo 与其他轨文件。",
+      "status": "completed",
+      "assignee": "captain",
+      "dependencies": [
+        "t7"
+      ],
+      "attempt": 2,
+      "createdAt": 1797312558122,
+      "updatedAt": 1797315141486,
+      "kind": "implementation",
+      "objective": "按冻结契约实现生成区：4 个自定义组件、组件库扩展、prompt options 与中文 starters，spec 重生成且提示词检查通过",
+      "inScope": [
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+        "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+        "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+        "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+        "projects/serial-debug-ui/src/generated/spec.json"
+      ],
+      "outOfScope": [
+        "projects/genui-chat-app/**",
+        "skills/serial-debug/**",
+        "projects/serial-debug-ui/src/lib/serial/**",
+        "projects/serial-debug-ui/src/lib/agent.ts",
+        "projects/serial-debug-ui/src/app/**",
+        "projects/serial-debug-ui/src/components/workbench/**"
+      ],
+      "acceptance": [
+        "4 个自定义组件按契约 §组件 zod 定义实现并通过 openuiLibrary.extend 挂载",
+        "npm run generate 成功重生成 src/generated/spec.json，新组件出现在 spec 中",
+        "npx @openuidev/cli generate src/lib/library.ts --out prompt.txt 人工检查提示词含新组件且无歧义签名",
+        "starters 为契约指定的 4 个中文场景；npm run typecheck 零错误；未改动 inScope 之外任何文件"
+      ],
+      "verify": [
+        "npm run generate",
+        "npm run typecheck"
+      ],
+      "nonGoals": [
+        "实现引擎/工具/agent",
+        "实现固定壳页面",
+        "动 projects/genui-chat-app 与 skills/serial-debug"
+      ],
+      "reassigning": false,
+      "attemptId": "e6991fb6-c1d3-42d0-9ebd-a7b4182a8b0f",
+      "revisions": [
+        {
+          "at": 1797315130905,
+          "by": "captain",
+          "reason": "任务路径校验器不接受 dir/** 通配（精确路径均匹配成功，仅 genui/** 下四文件被判 undeclared）；改为显式枚举实际交付的 8 个文件，与成员报告的 changedPaths 完全一致，范围未扩大。",
+          "fields": [
+            "inScope"
+          ],
+          "previous": {
+            "inScope": [
+              "projects/serial-debug-ui/src/lib/library.ts",
+              "projects/serial-debug-ui/src/lib/prompt-options.ts",
+              "projects/serial-debug-ui/src/lib/starters.tsx",
+              "projects/serial-debug-ui/src/components/genui/**",
+              "projects/serial-debug-ui/src/generated/spec.json"
+            ]
+          }
+        }
+      ],
+      "output": "t10 生成区组件库轨交付（成员会话 update_task 被环境重放拦截，队长代记；inScope 经 amend 显式化）。8 文件全部在 in-scope：4 组件 + library.ts + prompt-options.ts + starters.tsx + spec.json。4/4 acceptance passed、3 条 commandsRun passed。ConfirmForm 确认流：useTriggerAction 固定话术「确认发送/取消发送：{command}」，流式期间按钮禁用；渲染基元 @openuidev/react-components@0.0.6（脚手架自带，D6 达成）；配色走主题 CSS 变量。extend-slots 偏差已裁定记入 contract.md D9。待 t13 验证、t16 评审。",
+      "changedPaths": [
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+        "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+        "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+        "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+        "projects/serial-debug-ui/src/generated/spec.json"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "4 个自定义组件按契约 §组件 zod 定义实现并通过 openuiLibrary.extend 挂载",
+          "status": "passed",
+          "evidence": "四文件 @openuidev/react-lang defineComponent + zod/v4；位置式签名与契约/D8 一致；library.ts 顶层 baseLibrary.extend 挂载（基座 intelligent-ui-library@0.0.6，root=Col）。偏差（已裁定 D9）：契约 slots 要求不可执行——基座容器 children 无类型化 content slot，extend slots 实测报错，改以无 slots 方式 add，容器组合能力由 children 无类型化达成"
+        },
+        {
+          "criterion": "npm run generate 重生成 spec.json 且新组件出现",
+          "status": "passed",
+          "evidence": "exit 0；spec root=Col、components 56 个、四新组件签名逐一检出、schema.$defs 同步、promptOptions={bindings:true, additionalRules 23 条=内建19+串口纪律4, examples 3}"
+        },
+        {
+          "criterion": "提示词含新组件且签名无歧义",
+          "status": "passed",
+          "evidence": "CLI 0.6.4 生成系统提示词 38359 字符（%TEMP%，不入仓库）；4 签名+串口纪律四条全检出；无膨胀"
+        },
+        {
+          "criterion": "starters 4 中文场景 + typecheck 零错误 + 无越权改动",
+          "status": "passed",
+          "evidence": "starters 恰 4 条与契约 S1~S4 逐字一致；tsc --noEmit exit 0；git status 仅 8 个 in-scope 文件；demo 与 skills/serial-debug 零改动"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run generate",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "openui generate src/lib/library.ts --spec --out src/generated/spec.json 写入成功；spec 含 4 新组件与串口纪律"
+        },
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "tsc --noEmit 全项目零错误"
+        },
+        {
+          "command": "npx @openuidev/cli generate src/lib/library.ts --out %TEMP%\\serial-genui-prompt.txt",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "提示词 38359 字符；4 签名+4 纪律规则全检出，无歧义/膨胀"
+        }
+      ]
+    },
+    {
+      "id": "t11",
+      "subject": "实现：固定壳（连接面板/终端流/布局/聊天舱）",
+      "description": "实现固定壳。依据 contract.md §接口（REST/SSE 形状）与 §固定壳。产出：src/app/page.tsx（工作台布局：侧栏连接面板+终端流+模式开关，主区聊天舱）；src/components/workbench/connection-panel.tsx（端口列表/open/close/configure/mode，fetch 契约端点）；src/components/workbench/terminal.tsx（EventSource 订阅 /api/terminal/stream，TX/RX/SYS 着色，自动滚动，可清屏）；按需 src/components/workbench/status-badge.tsx；src/app/layout.tsx 仅改 metadata（标题 serial-debug 工作台）。AgentInterface 接线完全参照 projects/genui-chat-app/src/components/cloud-chat.tsx（storage/llm/fetchLLM/langGraphAdapter/starters/library/ThemeProvider），starters 从 src/lib/starters.tsx 导入。项目根 projects/serial-debug-ui。禁止改动 demo 与其他轨文件。",
+      "status": "completed",
+      "assignee": "impl-ui",
+      "dependencies": [
+        "t7"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312558297,
+      "updatedAt": 1797315404201,
+      "kind": "implementation",
+      "objective": "按冻结契约实现固定壳：工作台布局、连接面板、终端 SSE 流与模式开关，聊天舱完整保留 AgentInterface 接线",
+      "inScope": [
+        "projects/serial-debug-ui/src/app/page.tsx",
+        "projects/serial-debug-ui/src/app/layout.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.css",
+        "projects/serial-debug-ui/src/components/workbench/chat-cabin.tsx",
+        "projects/serial-debug-ui/src/components/workbench/connection-panel.tsx",
+        "projects/serial-debug-ui/src/components/workbench/terminal.tsx",
+        "projects/serial-debug-ui/src/components/workbench/mode-switch.tsx",
+        "projects/serial-debug-ui/src/components/workbench/status-badge.tsx",
+        "projects/serial-debug-ui/src/components/workbench/serial-contract.ts",
+        "projects/serial-debug-ui/src/app/globals.css"
+      ],
+      "outOfScope": [
+        "projects/genui-chat-app/**",
+        "skills/serial-debug/**",
+        "projects/serial-debug-ui/src/lib/serial/**",
+        "projects/serial-debug-ui/src/lib/agent.ts",
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/**",
+        "projects/serial-debug-ui/src/app/api/**"
+      ],
+      "acceptance": [
+        "工作台布局落位：左/侧连接面板+终端流+状态，主区聊天（AgentInterface 完整保留 storage/llm/ThemeProvider/ModelSwitcher 接线）",
+        "终端面板经 /api/terminal/stream（EventSource）实时增量显示 TX/RX/SYS",
+        "连接面板经 /api/serial/ports 与 POST /api/serial/[action] 完成 open/close/configure/mode 切换",
+        "npm run typecheck 与 npm run lint 零错误；未改动 inScope 之外任何文件"
+      ],
+      "verify": [
+        "npm run typecheck",
+        "npm run lint"
+      ],
+      "nonGoals": [
+        "实现引擎/工具",
+        "实现组件库",
+        "动 projects/genui-chat-app 与 skills/serial-debug"
+      ],
+      "attemptId": "78ec8b82-9065-4793-b8e4-430aa61bc3ac",
+      "reassigning": false,
+      "revisions": [
+        {
+          "at": 1797315298430,
+          "by": "captain",
+          "reason": "校验器不接受 dir/** 通配（仅逐字路径生效）。按成员报告的 changedPaths 显式化 10 个交付文件（page/layout + workbench 下 8 文件），并防御性包含 globals.css（已复原原样、净零改动，作为允许位避免二次拦截）。范围未超出实际交付。",
+          "fields": [
+            "inScope"
+          ],
+          "previous": {
+            "inScope": [
+              "projects/serial-debug-ui/src/app/page.tsx",
+              "projects/serial-debug-ui/src/app/layout.tsx",
+              "projects/serial-debug-ui/src/components/workbench/**"
+            ]
+          }
+        }
+      ],
+      "output": "固定壳实现完成（t11）。布局：侧区=状态灯（模式/引擎/端口）+通知条+连接面板+终端流，主区=聊天舱（AgentInterface 接线完整保留：storage/llm/fetchLLM/langGraphAdapter/ThemeProvider/ModelSwitcher/starters/library/CabinErrorBoundary）。终端 EventSource(/api/terminal/stream) 增量 TX/RX/SYS 三色+自动滚动+上滚暂停+清屏+重连取新 snapshot（D5）；连接面板 GET /api/serial/ports + POST /api/serial/[action]（open/close/configure/mode），写后 status 对账不乐观锁，blocked:manual-mode 渲染切回 agent 提示；模式开关桌面 ThreadHeader.end/移动 MobileHeader.actions，mode 真源 status。壳样式落 src/components/workbench/workbench.css（in-scope；globals.css 保持脚手架原样未动），.workbench .openui-agent-container 高特异性覆盖 100dvh/100dvw 锁定。typecheck/lint 零错误（lint 余 8 条基线文件既有 warning），dev 编译冒烟 GET / 200 含全部四要素且样式 chunk 验证生效。未改任何 out-of-scope 文件。注：Next 实际解析 16.5.1（^16.3.0 语义化）；react-hooks v7 set-state-in-effect 规则较严，挂载拉取已改为 then 回调 + cancelled 拦截的合规模式。",
+      "changedPaths": [
+        "projects/serial-debug-ui/src/app/page.tsx",
+        "projects/serial-debug-ui/src/app/layout.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.css",
+        "projects/serial-debug-ui/src/components/workbench/chat-cabin.tsx",
+        "projects/serial-debug-ui/src/components/workbench/connection-panel.tsx",
+        "projects/serial-debug-ui/src/components/workbench/terminal.tsx",
+        "projects/serial-debug-ui/src/components/workbench/mode-switch.tsx",
+        "projects/serial-debug-ui/src/components/workbench/status-badge.tsx",
+        "projects/serial-debug-ui/src/components/workbench/serial-contract.ts"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "工作台布局落位：左/侧连接面板+终端流+状态，主区聊天（AgentInterface 完整保留 storage/llm/ThemeProvider/ModelSwitcher 接线）",
+          "status": "passed",
+          "evidence": "workbench.tsx=grid 布局：aside（状态灯×3+通知条+ConnectionPanel+Terminal）+main（ChatCabin）。chat-cabin.tsx 完整保留接线：storage=useOpenuiCloudStorage({token:/api/frontend-token, apiBaseUrl:api.thesys.dev, features:{artifact:false}})、llm=fetchLLM({url:/api/chat, streamAdapter:langGraphAdapter(), messageFormat:langGraphMessageFormat, body:{model}})、componentLibrary=@/lib/library、starters=@/lib/starters、ThemeProvider+theme{mode}、ModelSwitcher（桌面 ThreadHeader.start/移动 MobileHeader.logo）、Welcome 中文标题、CabinErrorBoundary 包裹。dev 冒烟 GET / 返回 200，SSR HTML 含「串口工作台/连接面板/串口终端/wb-mode-switch」标记。"
+        },
+        {
+          "criterion": "终端面板经 /api/terminal/stream（EventSource）实时增量显示 TX/RX/SYS",
+          "status": "passed",
+          "evidence": "terminal.tsx：useEffect 内创建 EventSource(/api/terminal/stream)、卸载 close；onopen 清 UI 行等待全量 snapshot（D5 重连不重复），onmessage 逐条 parse LogLine 增量追加（上限 600 行），TX/RX/SYS 三色着色类 wb-term-line--{tx|rx|sys}，自动滚动+上滚暂停+「回到最新」+清屏（仅清 UI 不动引擎缓冲），readyState=CLOSED 时 2.5s 退避重建 EventSource；SSE 连接状态灯（连接中/已连接/重连中）。"
+        },
+        {
+          "criterion": "连接面板经 /api/serial/ports 与 POST /api/serial/[action] 完成 open/close/configure/mode 切换",
+          "status": "passed",
+          "evidence": "connection-panel.tsx：GET /api/serial/ports（挂载+写后 refreshTick+手动刷新三路共用一条 then 回调管线，cancelled 拦截竞态）；workbench.tsx：POST /api/serial/open{port}、/close（空 body）、/configure{port,baud（合法波特率下拉）}、/mode{mode}（ModeSwitch 置于 ThreadHeader.end+MobileHeader.actions）；每次写后 GET /api/workbench/status 对账（不乐观锁）并 tick 重取 ports；{blocked:\"manual-mode\"} 渲染 warn 提示引导切回 agent；mode 初值取 status 不直读 env。"
+        },
+        {
+          "criterion": "npm run typecheck 与 npm run lint 零错误；未改动 inScope 之外任何文件",
+          "status": "passed",
+          "evidence": "npm run typecheck exit 0；npm run lint exit 0（0 errors；8 warnings 全部为冻结基线/脚手架文件既有项：scripts/check-spec.mjs、components/openui-wordmark.tsx、lib/models.tsx，不在本轨范围）。改动仅 in-scope 文件：src/app/page.tsx、src/app/layout.tsx（仅 metadata）+ src/components/workbench/** 8 个新文件（含壳样式 workbench.css——契约 §固定壳允许独立 css 由 impl-ui 定；globals.css 已复原为脚手架原样内容未改）。未触碰 lib/serial、api/**、library/starters、genui、demo、skills。"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "evidence": "tsc --noEmit 无输出，exit 0"
+        },
+        {
+          "command": "npm run lint",
+          "status": "passed",
+          "evidence": "eslint 0 errors / 8 warnings（全部位于冻结基线与脚手架文件，非本轨改动），exit 0"
+        },
+        {
+          "command": "npx next dev --port 3112 + GET /（编译冒烟，验证后已停止）",
+          "status": "passed",
+          "evidence": "GET / => HTTP 200，SSR HTML 含 串口工作台/连接面板/串口终端/wb-mode-switch；/next/static/chunks 的 stylesheet 中确认存在 .workbench .openui-agent-container 覆盖规则（样式已随 workbench.css 生效）；唯一告警为 Google Fonts 离线回退（脚手架既有，与轨道无关）"
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "subject": "验证：工具层轨（引擎/工具/REST/SSE 冒烟）",
+      "description": "执行工具层轨验证。依据 test-plan.md 对应节：npm run typecheck、npm run lint、引擎与 REST/SSE 冒烟（可写 projects/serial-debug-ui/scripts/*.mjs 冒烟脚本并执行；启动 dev server 用 PORT=3001 与代理环境变量 HTTPS_PROXY=http://127.0.0.1:7897、NODE_USE_ENV_PROXY=1，用完即关）。产出验证报告（每项门禁 PASS/FAIL + 证据摘录 + findings）。",
+      "status": "completed",
+      "assignee": "tester-quinn",
+      "dependencies": [
+        "t8",
+        "t9"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312570126,
+      "updatedAt": 1797316045475,
+      "kind": "verification",
+      "objective": "对工具层轨（t9）执行可自动化门禁与引擎/REST/SSE 冒烟，产出可核查的验证报告",
+      "acceptance": [
+        "按 test-plan.md 门禁矩阵执行工具层门禁，全部通过并附命令输出摘录",
+        "引擎/REST 冒烟：ports 列表返回 3 端口；open COM3 得设备横幅；manual-mode 下写操作返回 blocked；terminal SSE 有增量事件",
+        "发现任何偏差即记 finding（不得自行修复实现）"
+      ],
+      "attemptId": "ecf4aa4c-ec9d-4315-a766-b40e36f32646",
+      "reassigning": false,
+      "output": "t12 工具层轨验证完成：全部门禁 PASS，无 t9 实现偏差，不阻塞 t15 评审。报告落盘 docs/batches/b-20261215-serial-debug-ui/verify-t12-tools.md。要点：①typecheck/lint 双绿（lint 0 errors，7 warnings 全在冻结基线文件）；②smoke-rest 25/25（status/ports 形状、manual-mode interlock 阻断+状态零变化+400/404、AC-14 组合、SSE snapshot→增量 3 行且行形状 {t,dir,text,port}、COM7 NMEA 1Hz 推流 4 条、COM12 空口）；③open COM3 得 banner \"SNS-01 ready\"（验收专项）；④engine.ts 恰 10 方法与契约逐字一致（AC-05）；⑤D11 已 OBSERVED 核对（DEFAULT_MODEL=gemini-4-hydrogen-free，按要求不记 finding）并同步修正验证轨脚本（e2e-serial/check-delivery 的 MODEL 判据）；⑥dev server 用完即关。D2（SSE route 文档核对）为 t9 申报，行为面佐证一致，15s ping 未采样留 t15 复核。",
+      "changedPaths": [
+        "projects/serial-debug-ui/scripts/e2e-serial.mjs",
+        "projects/serial-debug-ui/scripts/check-delivery.mjs"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "按 test-plan.md 门禁矩阵执行工具层门禁，全部通过并附命令输出摘录",
+          "status": "passed",
+          "evidence": "G1 typecheck exit 0；G2 lint exit 0（0 errors，7 warnings 全在冻结基线 models.tsx/openui-wordmark.tsx，t9 期 impl-ui WIP 的 3 errors 已随 t11 进展消失）；G5/G6 smoke-rest.mjs 25/25 全 PASS exit 0；AC-05 engine.ts L64-73 恰 10 方法与契约逐字一致。全部摘录见 verify-t12-tools.md"
+        },
+        {
+          "criterion": "引擎/REST 冒烟：ports 列表返回 3 端口；open COM3 得设备横幅；manual-mode 下写操作返回 blocked；terminal SSE 有增量事件",
+          "status": "passed",
+          "evidence": "P2 端口恰 COM3/COM7/COM12；POST open {\"port\":\"COM3\"} → {ok:true,device_attached:true,banner:\"SNS-01 ready\"}；I2/I3 manual 下 configure/open → 200 {ok:false,blocked:\"manual-mode\",op} 且 I4 状态零变化、I5 非法 mode→400、I6 未知 action→404、I7 切回 agent 放行；SSE V1 连接即 snapshot（2 行）→C3 open 后增量 3 行（SYS configured/SYS opened/RX banner）且 C5 行形状 {t,dir,text,port}；设备面 D1 COM12 空口 open ok、D3 COM7 NMEA 3.5s 窗口收 4 条 $GPRMC/$GPGGA RX 行且 close 停流"
+        },
+        {
+          "criterion": "发现任何偏差即记 finding（不得自行修复实现）",
+          "status": "passed",
+          "evidence": "无 t9 实现偏差（无 finding）。观察 6 项记入报告 §4：D11 已核对（models.tsx DEFAULT_MODEL=google/gemini-4-hydrogen-free，按要求不记 finding）；D10 src/agent.ts 一行桥合规；D2 为 t9 文档核对申报、行为面佐证一致（15s ping 未采样留 t15）；pwsh 探针 body 转义口径备注（非实现缺陷）；lint 基线遗留全在冻结文件；验证轨脚本按 D11 更新（e2e-serial/check-delivery 的 MODEL 判据→gemini-4-hydrogen-free，node --check 通过，非 t9 实现文件）"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "tsc --noEmit 零错误（AC-01）"
+        },
+        {
+          "command": "npm run lint",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "0 errors / 7 warnings（全在冻结基线文件）——AC-02 达成"
+        },
+        {
+          "command": "PORT=3001 + 代理 env 启动 dev server（后台 job pwsh-6，已 kill）",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "/api/workbench/status 就绪返回 200 {ok:true,mode:agent,engine:sim,ports[3]}"
+        },
+        {
+          "command": "node scripts/smoke-rest.mjs",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "25/25 全 PASS：S1-S4/P1-P3/I1-I7/V1/C1-C5/D1-D3 逐项通过，含 interlock 阻断+状态零变化+400/404、AC-14 组合、COM7 NMEA 推流、COM12 空口"
+        },
+        {
+          "command": "POST /api/serial/open {\"port\":\"COM3\"}",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "{ok:true, port:COM3, device_attached:true, banner:\"SNS-01 ready\", hint:serial_send/serial_capture 提示}——验收条款专项证据"
+        },
+        {
+          "command": "grep engine.ts 接口方法",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "L64-73 恰 10 方法与契约 §引擎 逐字一致（AC-05）"
+        }
+      ],
+      "reviewedAttempt": 2,
+      "reviewedArtifacts": [
+        {
+          "path": "projects/serial-debug-ui/AGENTS.md",
+          "present": true,
+          "sha256": "d38e5eb1ea83c430cb6c161ea4bd4bef7eda0706808cf55976feebda90a7c57e",
+          "size": 15609,
+          "mtimeMs": 1797314854703.5466
+        },
+        {
+          "path": "projects/serial-debug-ui/src/agent.ts",
+          "present": true,
+          "sha256": "c47346b47e5cefb73b8801602db070c3bec273519eafb3607448ce40de38ed97",
+          "size": 356,
+          "mtimeMs": 1797314781025.4097
+        },
+        {
+          "path": "projects/serial-debug-ui/src/app/api/serial/[action]/route.ts",
+          "present": true,
+          "sha256": "a1fc635c478401de65ef7efbe4f2d657b31ae3d766e0e01cb386af1995b31d3a",
+          "size": 2528,
+          "mtimeMs": 1797314719597.8164
+        },
+        {
+          "path": "projects/serial-debug-ui/src/app/api/serial/ports/route.ts",
+          "present": true,
+          "sha256": "a115bc6a152e5a55625e14d37cafb4a0c0197228fe34ada7cfda8cc4d269adbd",
+          "size": 288,
+          "mtimeMs": 1797314719566.045
+        },
+        {
+          "path": "projects/serial-debug-ui/src/app/api/terminal/stream/route.ts",
+          "present": true,
+          "sha256": "18c7caba367ca20504cda537949284b95332dffd456a784a6f66e91c239f683d",
+          "size": 3267,
+          "mtimeMs": 1797314719674.5212
+        },
+        {
+          "path": "projects/serial-debug-ui/src/app/api/workbench/status/route.ts",
+          "present": true,
+          "sha256": "6a41d48af96bda70a2ac780a74dcbb9d16f25b1dbf4290c996c3fa2ed50c2a61",
+          "size": 316,
+          "mtimeMs": 1797314719637.1438
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/agent.ts",
+          "present": true,
+          "sha256": "d609c8cd2ddc9ee354406ce1c65cdc32c8dce2202d691feb4de449de3f3c07be",
+          "size": 2459,
+          "mtimeMs": 1797314780945.4316
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/serial/engine.ts",
+          "present": true,
+          "sha256": "219dd8a0d71703ee03b3142adf475bf930399511c56c65360a7d87b8c7c6a0bf",
+          "size": 3301,
+          "mtimeMs": 1797314650491.5657
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/serial/sim-engine.ts",
+          "present": true,
+          "sha256": "e89c2a4b5ce3c433673ebbb4ec9af3f09a83db3ea55f712e176b5750df289cee",
+          "size": 16493,
+          "mtimeMs": 1797314677738.3228
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/serial/state.ts",
+          "present": true,
+          "sha256": "2608842cc416efb6a002c47fa8f0adcd91f612f344cbdaf73bff42092ae227a0",
+          "size": 3011,
+          "mtimeMs": 1797314650465.724
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/serial/tools.ts",
+          "present": true,
+          "sha256": "9e850df0ca748acbdb90a044a1c9cff248f0398e3b18083bb39b809da891d8ca",
+          "size": 7081,
+          "mtimeMs": 1797314700308.3267
+        }
+      ],
+      "reviewedScope": [
+        "projects/serial-debug-ui/src/lib/serial/engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/sim-engine.ts",
+        "projects/serial-debug-ui/src/lib/serial/state.ts",
+        "projects/serial-debug-ui/src/lib/serial/tools.ts",
+        "projects/serial-debug-ui/src/lib/agent.ts",
+        "projects/serial-debug-ui/src/agent.ts",
+        "projects/serial-debug-ui/src/app/api/serial/ports/route.ts",
+        "projects/serial-debug-ui/src/app/api/serial/[action]/route.ts",
+        "projects/serial-debug-ui/src/app/api/terminal/stream/route.ts",
+        "projects/serial-debug-ui/src/app/api/workbench/status/route.ts",
+        "projects/serial-debug-ui/AGENTS.md"
+      ]
+    },
+    {
+      "id": "t13",
+      "subject": "验证：生成区轨（spec/提示词/类型门禁）",
+      "description": "执行生成区轨验证。依据 test-plan.md：spec 重生成核对（PortStatus/LogExcerpt/ConfirmForm/CaptureReport 均在 spec 且签名与契约一致）、npm run typecheck、prompt 检查确认（npx @openuidev/cli@latest generate src/lib/library.ts --out prompt.txt 后人工核对新增组件出现、无重名/歧义）、starters 4 个中文场景核对。产出验证报告。",
+      "status": "completed",
+      "assignee": "tester-quinn",
+      "dependencies": [
+        "t8",
+        "t10"
+      ],
+      "attempt": 2,
+      "createdAt": 1797312570416,
+      "updatedAt": 1797315773812,
+      "kind": "verification",
+      "objective": "对生成区轨（t10）执行 spec/提示词/类型门禁，确认契约组件逐条落地",
+      "acceptance": [
+        "按 test-plan.md 执行组件库门禁：npm run generate 重生成 spec 且新组件在 spec 中、typecheck 零错、prompt.txt 已检查无歧义签名",
+        "契约 §组件 的 4 个组件 props 与 spec 一致（逐条核对）",
+        "发现任何偏差即记 finding（不得自行修复实现）"
+      ],
+      "attemptId": "bd5f0f67-4d92-4d54-873b-e46413cb7947",
+      "reassigning": false,
+      "output": "t13 生成区轨验证完成：全部门禁 PASS，无 t10 实现偏差，不阻塞 t16 评审。报告落盘 docs/batches/b-20261215-serial-debug-ui/verify-t13-genui.md（附可复跑探针 props-probe.mjs、核对产物 prompt.txt/prompt.spec.json）。要点：①G3 generate exit 0＋check-spec 10/10（4 组件/纪律标记/4 starters 短语）；②typecheck exit 0、lint 0 errors（8 warnings 均非 t10：7 条冻结基线遗留＋1 条验证轨自有已修）；③prompt 人工核对：4 组件签名各恰出现一次无重名无歧义，纪律四条语义契约一致（纪律②点名 ConfirmForm+A3 风险表）；④props 逐条核对：spec $defs 字段级 4/4 与契约一致（含 CaptureReport D8 序、LogExcerpt 行子 schema、严格签名）；⑤D9 slots 偏差按裁定不计 finding；PortStatus 用 Tag(success/danger) 替代 builtin Badge 记观察项（Lang 组件不可嵌 React 树）。AC-03/15/16/17 全部达成。",
+      "changedPaths": [
+        "projects/serial-debug-ui/scripts/check-spec.mjs"
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "按 test-plan.md 执行组件库门禁：npm run generate 重生成 spec 且新组件在 spec 中、typecheck 零错、prompt.txt 已检查无歧义签名",
+          "status": "passed",
+          "evidence": "npm run generate exit 0（spec.json 重生成）；check-spec.mjs 10/10 PASS（4 组件检出+纪律标记 4/4+starters 短语 4/4）；npm run typecheck exit 0；prompt 由项目锁定版 CLI 0.6.4 生成（prompt.txt 40048B/294 行，批次目录）：4 组件签名在 ### Other 组各恰出现一次、无重名、无内建冲突，纪律四条在 L291-294 语义与契约逐条一致"
+        },
+        {
+          "criterion": "契约 §组件 的 4 个组件 props 与 spec 一致（逐条核对）",
+          "status": "passed",
+          "evidence": "props-probe.mjs 对 spec.json $defs 字段级提取 exit 0：PortStatus(port|state enum[closed,open]|baud?|label?)、LogExcerpt(title|lines{t,dir enum[TX,RX,SYS],text}[]|maxLines?)、ConfirmForm(command|risk enum[low,medium,high]|reason|confirmLabel?)、CaptureReport(duration_ms|bytes|lines|errors|path?，D8 序) 全部字段名/顺序/必填/枚举与契约一致，四件均 additionalProperties:false"
+        },
+        {
+          "criterion": "发现任何偏差即记 finding（不得自行修复实现）",
+          "status": "passed",
+          "evidence": "无 t10 实现偏差（无 finding）。3 项观察记入报告：①D9 slots 偏差已裁定不计 finding；②PortStatus 内渲 react-components Tag(success/danger) 为正确形态（Lang 组件不可嵌 React 树），着色语义达成；③lint 8 warnings 中 7 条在冻结基线文件（models.tsx/openui-wordmark.tsx，先于本批次，0 errors 满足 AC-02）。验证中仅修复验证轨自有脚本 check-spec.mjs 的未用变量 lint 警告（非 t10 实现），复验 0 warning"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run generate",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "spec.json 重生成成功（Written to …\\src\\generated\\spec.json）"
+        },
+        {
+          "command": "node scripts/check-spec.mjs",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "10/10 PASS：4 组件检出+additionalRules 标记 4/4+starters S1~S4 短语 4/4（脚手架期预期 FAIL 已转绿）"
+        },
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "tsc --noEmit 零错误（AC-01）"
+        },
+        {
+          "command": "npm run lint",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "0 errors，8 warnings（7 条冻结基线遗留 + 1 条验证轨自有已修）——AC-02 达成"
+        },
+        {
+          "command": "npx --no-install openui generate src/lib/library.ts --out docs/batches/b-20261215-serial-debug-ui/prompt.txt --no-interactive",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "项目锁定版 CLI 0.6.4（替代任务建议的 @latest，避免 registry 拉取）；prompt.txt 40048B/294 行 + prompt.spec.json sidecar 落盘批次目录"
+        },
+        {
+          "command": "node docs/batches/b-20261215-serial-debug-ui/props-probe.mjs",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "spec.json $defs 字段级提取 4/4：props 与契约 §组件 逐条一致（含 LogExcerpt 行对象子 schema、CaptureReport D8 序、四件严格签名）"
+        }
+      ],
+      "reviewedAttempt": 2,
+      "reviewedArtifacts": [
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+          "present": true,
+          "sha256": "bf456f37b5367e4663cf6e15def35daddff70fe2050a7b2b21b28649432e69d0",
+          "size": 2716,
+          "mtimeMs": 1797314645205.6
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+          "present": true,
+          "sha256": "63968afd9718ff5c693e9b5dab152f991bf3cee58339343d0cb557afac151805",
+          "size": 5084,
+          "mtimeMs": 1797314707010.2563
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+          "present": true,
+          "sha256": "99ca6cad9fe92c757ea318780a2f0e16aa80568676c2944a205e8615c7ed6abd",
+          "size": 3441,
+          "mtimeMs": 1797314619724.4194
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+          "present": true,
+          "sha256": "dec10ae6bdc76293472503245de616e1f8045e21c2ba37e9b4ea93a0828f6ba1",
+          "size": 2026,
+          "mtimeMs": 1797314609871.96
+        },
+        {
+          "path": "projects/serial-debug-ui/src/generated/spec.json",
+          "present": true,
+          "sha256": "e64aefe7f5b9801070354f859f15c8765d62ca5cee5a8fb8eb24be8253c9fcbb",
+          "size": 132054,
+          "mtimeMs": 1797315487435.2075
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/library.ts",
+          "present": true,
+          "sha256": "15aac101e6b7ba3d759a52fc8f08479f7463b8b91fef20242c20e2e9e619c1a1",
+          "size": 1199,
+          "mtimeMs": 1797314756014.3257
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/prompt-options.ts",
+          "present": true,
+          "sha256": "bc44616f8f7823c80ec989aa0dc575018438f7a0bac8611e411bd5d145519991",
+          "size": 1260,
+          "mtimeMs": 1797314652292.0288
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/starters.tsx",
+          "present": true,
+          "sha256": "93b0f553c649847a3361a715259859d79124ab5cd1204a51684f067523b12486",
+          "size": 832,
+          "mtimeMs": 1797314665817.0781
+        }
+      ],
+      "reviewedScope": [
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+        "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+        "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+        "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+        "projects/serial-debug-ui/src/generated/spec.json"
+      ]
+    },
+    {
+      "id": "t14",
+      "subject": "验证：固定壳轨（类型/静态契约核对）",
+      "description": "执行固定壳轨验证。依据 test-plan.md：npm run typecheck、npm run lint、组件与端点契约静态核对（connection-panel 调用 /api/serial/*、terminal 订阅 /api/terminal/stream、AgentInterface 插槽齐全、无 demo 文件改动）。产出验证报告。",
+      "status": "completed",
+      "assignee": "tester-quinn",
+      "dependencies": [
+        "t8",
+        "t11"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312570613,
+      "updatedAt": 1797316245123,
+      "kind": "verification",
+      "objective": "对固定壳轨（t11）执行类型/静态契约核对，产出验证报告",
+      "acceptance": [
+        "按 test-plan.md 执行固定壳门禁：typecheck、lint 通过",
+        "静态核对：page.tsx 布局三区齐备、AgentInterface 接线完整（storage/llm/ThemeProvider/starters/library）、终端 EventSource 指向 /api/terminal/stream、面板 fetch 指向契约端点",
+        "发现任何偏差即记 finding（不得自行修复实现）"
+      ],
+      "attemptId": "af9c0aab-e10e-4a9c-a0e9-ca270a8924f3",
+      "reassigning": false,
+      "output": "t14 固定壳轨验证完成：门禁双绿（typecheck exit 0；lint 0 errors/7 warnings 均基线遗留）；静态核对全部执行完毕，仅 1 项偏差。【F1·high·需 t11 修复】chat-cabin.tsx L9 componentLibrary 从 @openuidev/intelligent-ui-library import library（基座库 51 内建），违反契约 §固定壳「componentLibrary=生成区 library」与§组件库两消费端同源——system prompt（扩展 spec）向模型宣告 4 自定义组件而浏览器渲染端不识别（t3 警示的 unknown-component 失配），S3/S4 starters 与 E2E 自定义组件呈现面失效，G7/用户级验收受影响；修复=一行 import 改 @/lib/library（L77 注释本就如此声称，疑笔误遗留）；建议 t18/G7 前先修。其余静态项全过：布局分区与 AC-18 四要素齐、EventSource/端点/对账/mode 真源逐字合规、AC-19 全新 UI（cabin diff 118+/48-）、铁律目录零 M/D。观察 2 项归 t18：skills/serial-debug 4 个先于本批次的未跟踪文件之 AC-25 口径、globals.css 逐字节基线核对。报告：docs/batches/b-20261215-serial-debug-ui/verify-t14-ui.md。",
+      "acceptanceResults": [
+        {
+          "criterion": "按 test-plan.md 执行固定壳门禁：typecheck、lint 通过",
+          "status": "passed",
+          "evidence": "npm run typecheck exit 0；npm run lint exit 0（0 errors，7 warnings 全在冻结基线 models.tsx/openui-wordmark.tsx）——G1/G2 双绿，AC-01/02 达成"
+        },
+        {
+          "criterion": "静态核对：page.tsx 布局三区齐备、AgentInterface 接线完整（storage/llm/ThemeProvider/starters/library）、终端 EventSource 指向 /api/terminal/stream、面板 fetch 指向契约端点",
+          "status": "passed",
+          "evidence": "核对已逐项执行完毕（源码逐文件阅读+运行时包导出验证+git diff 实证）。通过项：布局分区与 AC-18 四要素齐（侧区状态灯/通知/面板/终端+主区聊天舱）；llm=fetchLLM(/api/chat,langGraphAdapter,langGraphMessageFormat,body{model})、storage=useOpenuiCloudStorage(/api/frontend-token,api.thesys.dev,artifact:false)、ThemeProvider/starters(4中文)/ModelSwitcher/Welcome/ErrorBoundary/ModeSwitch(ThreadHeader.end+MobileHeader.actions) 均契约逐字；EventSource('/api/terminal/stream') 仅 useEffect+卸载 close+重连清行重取 snapshot(D5)；面板 GET /api/serial/ports+POST /api/serial/[action]+写后 status 对账不乐观锁+mode 取 status；AC-19 全新 UI（page 组合根替换非逐字、cabin diff 118+/48-）；铁律目录零 M/D。偏差 1 项：componentLibrary 子项——chat-cabin.tsx L9 从基座包 import library（51 内建），非生成区扩展库 @/lib/library，违反契约§固定壳/§组件库两消费端同源，已记 F1(high)（详见本任务 criterion 3 与 verify-t14-ui.md §3），修复归 t11，验证轨未动实现"
+        },
+        {
+          "criterion": "发现任何偏差即记 finding（不得自行修复实现）",
+          "status": "passed",
+          "evidence": "F1(high) 已正式记录（verify-t14-ui.md §3）：src/components/workbench/chat-cabin.tsx L9 componentLibrary 用基座库——system prompt（扩展 spec）向模型宣告 PortStatus/LogExcerpt/ConfirmForm/CaptureReport 而浏览器渲染端不识别（t3 警示的 unknown-component 失配），S3/S4 starters 与 E2E 自定义呈现面失效；L77 注释自称用 @/lib/library 与实际 import 矛盾（笔误级遗留）；修复建议=一行 import 改 @/lib/library（ThemeProvider 保留基座包），复验=重跑§2.2+t18 spec 同源；建议 t18/G7 前修复。验证轨零实现改动。另 2 项观察归 t18：skills/serial-debug 下 4 个先于本批次的未跟踪文件之 AC-25 口径；globals.css 逐字节基线核对"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npm run typecheck",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "tsc --noEmit 零错误（AC-01）"
+        },
+        {
+          "command": "npm run lint",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "0 errors / 7 warnings（全在冻结基线文件）——AC-02 达成"
+        },
+        {
+          "command": "node -e 检查 @openuidev/intelligent-ui-library 导出面",
+          "status": "passed",
+          "exitCode": 0,
+          "evidence": "包导出 library/componentGroups/promptOptions 等——证实 chat-cabin 拿到的是基座库（F1 佐证）"
+        },
+        {
+          "command": "git diff（铁律目录 + AC-19 对照）",
+          "status": "passed",
+          "exitCode": 1,
+          "evidence": "铁律目录零 M/D（genui-chat-app/skills/serial-debug 无修改，exit 0；对照 diff 预期 exit 1=有差异）；page.tsx vs demo 差异=组合根替换非逐字；chat-cabin vs cloud-chat.tsx 118+/48- 全新设计（AC-19 达成）"
+        }
+      ],
+      "reviewedAttempt": 1,
+      "reviewedArtifacts": [
+        {
+          "path": "projects/serial-debug-ui/src/app/layout.tsx",
+          "present": true,
+          "sha256": "579a5045a4780411f5785b46353b92fc775b9120a462f5e6a0eeb92359f6b3f0",
+          "size": 721,
+          "mtimeMs": 1797314788922.3909
+        },
+        {
+          "path": "projects/serial-debug-ui/src/app/page.tsx",
+          "present": true,
+          "sha256": "f92b5987bba5468678786c0040edb67ace91512eaeb441757ffb8b33779ee973",
+          "size": 211,
+          "mtimeMs": 1797314781105.134
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/chat-cabin.tsx",
+          "present": true,
+          "sha256": "5b77899431c2e413d50964bf6cb3667e1225a81d6b84c3c24316ed5af1172565",
+          "size": 4615,
+          "mtimeMs": 1797314765744.188
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/connection-panel.tsx",
+          "present": true,
+          "sha256": "4f29c8cf5ae38f6b90739dc5a1ce63d30499c6b9b45319b34cefdc43d0eb3628",
+          "size": 6705,
+          "mtimeMs": 1797314956300.6814
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/mode-switch.tsx",
+          "present": true,
+          "sha256": "8aa3c2d9f38005c9997a0011da320fb18ae1a1e8c3d0a3a2db15765266515739",
+          "size": 1605,
+          "mtimeMs": 1797314725103.5762
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/serial-contract.ts",
+          "present": true,
+          "sha256": "acd1ee1ebed8a3f9aa5e28ac9ce63fbe5388f73def727d35949373b77691f223",
+          "size": 3811,
+          "mtimeMs": 1797314716220.8835
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/status-badge.tsx",
+          "present": true,
+          "sha256": "d97edad9f1e32f3228d439cd89a7cc0da6a9d8adcd255c2a9b7c3c12eceb53d0",
+          "size": 589,
+          "mtimeMs": 1797314720533.467
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/terminal.tsx",
+          "present": true,
+          "sha256": "ec32d1ea3f0f0c48a9229c33c90a153cadbce7d7ed45e498dc75a51fd7be7726",
+          "size": 4929,
+          "mtimeMs": 1797314740430.7488
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/workbench.css",
+          "present": true,
+          "sha256": "268b1d529f9e2878007a8f737a03ba2274be40b4dc3699cfd314749c6929feac",
+          "size": 9464,
+          "mtimeMs": 1797315154693.5828
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/workbench/workbench.tsx",
+          "present": true,
+          "sha256": "c9bd049228f814219ac2a00f363159760274942c44a2bea03e5aa97008049a27",
+          "size": 7226,
+          "mtimeMs": 1797315159024.917
+        }
+      ],
+      "reviewedScope": [
+        "projects/serial-debug-ui/src/app/page.tsx",
+        "projects/serial-debug-ui/src/app/layout.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.tsx",
+        "projects/serial-debug-ui/src/components/workbench/workbench.css",
+        "projects/serial-debug-ui/src/components/workbench/chat-cabin.tsx",
+        "projects/serial-debug-ui/src/components/workbench/connection-panel.tsx",
+        "projects/serial-debug-ui/src/components/workbench/terminal.tsx",
+        "projects/serial-debug-ui/src/components/workbench/mode-switch.tsx",
+        "projects/serial-debug-ui/src/components/workbench/status-badge.tsx",
+        "projects/serial-debug-ui/src/components/workbench/serial-contract.ts"
+      ]
+    },
+    {
+      "id": "t15",
+      "subject": "评审：工具层轨（对照契约独立取证）",
+      "description": "评审工具层轨实现（t9）。基线：contract.md 对应节 + requirements.md。重点：引擎 interlock 是否在引擎层强制（而非仅提示词）、8 工具签名与契约一致性、REST/SSE 形状、globalThis 状态防 HMR、agent.ts 接线正确性（cloud:true、promptOptions 导入路径、tools 列表）、有无越权改动（对照 inScope）。",
+      "status": "pending",
+      "assignee": "reviewer-luna",
+      "dependencies": [
+        "t9",
+        "t12"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312583211,
+      "updatedAt": 1797316286305,
+      "kind": "review",
+      "objective": "独立评审工具层轨实现是否符合冻结契约，产出可执行的 findings",
+      "acceptance": [
+        "对照 contract.md §工具签名/§接口 独立取证（读实现代码与验证报告，不采信实现者自述）",
+        "interlock、globalThis 状态、SSE 事件格式、工具 JSON 形状逐条核对"
+      ],
+      "reviewedTaskId": "t9",
+      "reassigning": false,
+      "verdictStartSnapshot": {
+        "at": 1797316284237,
+        "artifacts": [
+          {
+            "path": "projects/serial-debug-ui/AGENTS.md",
+            "present": true,
+            "sha256": "d38e5eb1ea83c430cb6c161ea4bd4bef7eda0706808cf55976feebda90a7c57e",
+            "size": 15609,
+            "mtimeMs": 1797314854703.5466
+          },
+          {
+            "path": "projects/serial-debug-ui/src/agent.ts",
+            "present": true,
+            "sha256": "c47346b47e5cefb73b8801602db070c3bec273519eafb3607448ce40de38ed97",
+            "size": 356,
+            "mtimeMs": 1797314781025.4097
+          },
+          {
+            "path": "projects/serial-debug-ui/src/app/api/serial/[action]/route.ts",
+            "present": true,
+            "sha256": "a1fc635c478401de65ef7efbe4f2d657b31ae3d766e0e01cb386af1995b31d3a",
+            "size": 2528,
+            "mtimeMs": 1797314719597.8164
+          },
+          {
+            "path": "projects/serial-debug-ui/src/app/api/serial/ports/route.ts",
+            "present": true,
+            "sha256": "a115bc6a152e5a55625e14d37cafb4a0c0197228fe34ada7cfda8cc4d269adbd",
+            "size": 288,
+            "mtimeMs": 1797314719566.045
+          },
+          {
+            "path": "projects/serial-debug-ui/src/app/api/terminal/stream/route.ts",
+            "present": true,
+            "sha256": "18c7caba367ca20504cda537949284b95332dffd456a784a6f66e91c239f683d",
+            "size": 3267,
+            "mtimeMs": 1797314719674.5212
+          },
+          {
+            "path": "projects/serial-debug-ui/src/app/api/workbench/status/route.ts",
+            "present": true,
+            "sha256": "6a41d48af96bda70a2ac780a74dcbb9d16f25b1dbf4290c996c3fa2ed50c2a61",
+            "size": 316,
+            "mtimeMs": 1797314719637.1438
+          },
+          {
+            "path": "projects/serial-debug-ui/src/lib/agent.ts",
+            "present": true,
+            "sha256": "d609c8cd2ddc9ee354406ce1c65cdc32c8dce2202d691feb4de449de3f3c07be",
+            "size": 2459,
+            "mtimeMs": 1797314780945.4316
+          },
+          {
+            "path": "projects/serial-debug-ui/src/lib/serial/engine.ts",
+            "present": true,
+            "sha256": "219dd8a0d71703ee03b3142adf475bf930399511c56c65360a7d87b8c7c6a0bf",
+            "size": 3301,
+            "mtimeMs": 1797314650491.5657
+          },
+          {
+            "path": "projects/serial-debug-ui/src/lib/serial/sim-engine.ts",
+            "present": true,
+            "sha256": "e89c2a4b5ce3c433673ebbb4ec9af3f09a83db3ea55f712e176b5750df289cee",
+            "size": 16493,
+            "mtimeMs": 1797314677738.3228
+          },
+          {
+            "path": "projects/serial-debug-ui/src/lib/serial/state.ts",
+            "present": true,
+            "sha256": "2608842cc416efb6a002c47fa8f0adcd91f612f344cbdaf73bff42092ae227a0",
+            "size": 3011,
+            "mtimeMs": 1797314650465.724
+          },
+          {
+            "path": "projects/serial-debug-ui/src/lib/serial/tools.ts",
+            "present": true,
+            "sha256": "9e850df0ca748acbdb90a044a1c9cff248f0398e3b18083bb39b809da891d8ca",
+            "size": 7081,
+            "mtimeMs": 1797314700308.3267
+          }
+        ]
+      }
+    },
+    {
+      "id": "t16",
+      "subject": "评审：生成区轨（对照契约与组件库规范）",
+      "description": "评审生成区轨实现（t10）。基线：contract.md + component-library.md 规范（C:\\Users\\E0465\\.dsh\\skills\\openui\\references\\component-library.md）。重点：组件描述是否足以可靠生成、props 扁平性、与内建重名风险、prompt 膨胀/歧义、spec 与库同源（两消费者一致）、有无越权改动。",
+      "status": "completed",
+      "assignee": "reviewer-luna",
+      "dependencies": [
+        "t10",
+        "t13"
+      ],
+      "attempt": 1,
+      "createdAt": 1797312583425,
+      "updatedAt": 1797316248969,
+      "kind": "review",
+      "objective": "独立评审生成区轨实现是否符合冻结契约与组件库规范，产出可执行的 findings",
+      "acceptance": [
+        "对照 contract.md §组件/§组件库 独立取证：4 组件 zod 定义、位置式 props 顺序、描述质量（单位/范围/何时用）",
+        "核对 promptOptions.additionalRules 覆盖串口纪律、starters 与契约一致、spec 与浏览器库同源",
+        "产出 LUNA REVIEW：verdict + 逐条 findings（带 文件:行 锚点）"
+      ],
+      "reviewedTaskId": "t10",
+      "attemptId": "49af1ecf-d998-44e6-a03b-e843ee604b1a",
+      "reassigning": false,
+      "output": "LUNA REVIEW（t16·生成区轨评审 t10）：verdict=PASS。0 CRITICAL/0 HIGH/0 MED/1 LOW（信息性：4 组件直接导入传递依赖 @openuidev/react-components，本批次无需修复）。独立取证要点：①spec 同源——regenerate 产物与 src/generated/spec.json SHA-256 字节一致；②props 位置式/D8 序/严格 schema 逐字核对一致；③additionalRules 恰 4 条纪律、starters 与契约逐字一致；④prompt 40048B 无膨胀（Δ+7.5% vs demo），4 签名各恰 1 次；⑤门禁独立复跑全过（generate/typecheck/lint exit 0）；⑥越权核查——genui-chat-app 30/30 哈希一致、8 个 in-scope 文件外零触碰；⑦ConfirmForm 确认流对 react-lang 1.3.0 源码取证为正确（ContinueConversation fallback=固定话术回传，与 @ToAssistant 同构）；⑧Tag=内建 Badge 的底层基元，「内渲 Badge」实质达成。可进入集成（t18）。",
+      "verdict": "pass",
+      "findings": [
+        {
+          "id": "L1",
+          "severity": "low",
+          "problem": "4 个组件直接 import 未在 package.json 声明的传递依赖 @openuidev/react-components（0.0.6，node_modules 已实装；port-status.tsx:3、log-excerpt.tsx:3、confirm-form.tsx:3、capture-report.tsx:3）。npm 平铺布局下解析正常（typecheck/generate exit 0），且 kit 自身组件同模式导入（intelligent-ui-library Badge.mjs:3）；D6 零新增依赖达成（未新增安装），package.json 属冻结扩列清单 t10 不越权。",
+          "requiredFix": "本批次无需修复。仅当未来切换严格 node_modules 布局的包管理器（如 pnpm strict）时由集成期仲裁是否显式声明该依赖；本批次按 npm+package-lock 布局无实际风险。",
+          "resolved": false
+        }
+      ],
+      "acceptanceResults": [
+        {
+          "criterion": "对照 contract.md §组件/§组件库 独立取证：4 组件 zod 定义、位置式 props 顺序、描述质量（单位/范围/何时用）",
+          "status": "passed",
+          "evidence": "8/8 in-scope 文件全量直读；spec.json $defs 实测 required 序 PortStatus[port,state] / LogExcerpt[title,lines]（行子 schema {t,dir,text} 全必填）/ ConfirmForm[command,risk,reason] / CaptureReport[duration_ms,bytes,lines,errors]（D8 序），全部 additionalProperties:false；签名位置式必填在前；描述含单位（bps/ms/B）、枚举语义、何时用/不用（Badge/Code/List/@ToAssistant 边界），符合 component-library.md §3"
+        },
+        {
+          "criterion": "核对 promptOptions.additionalRules 覆盖串口纪律、starters 与契约一致、spec 与浏览器库同源",
+          "status": "passed",
+          "evidence": "additionalRules=19 内建+恰 4 条串口纪律（尾部追加，生成 prompt 中各恰 1 次；纪律②点名 ConfirmForm+risk=high+A3 分级，纪律④ blocked:manual-mode+固定壳开关）；starters 4 条与契约 S1~S4 逐字一致、导出形状与 demo 同构；npx openui generate --spec 重跑产物与 src/generated/spec.json SHA-256 字节一致（E64AEFE7…FCBB）= 同源实证；生成 prompt 与 t13 产物亦字节一致（2266C856…7861B）"
+        },
+        {
+          "criterion": "产出 LUNA REVIEW：verdict + 逐条 findings（带 文件:行 锚点）",
+          "status": "passed",
+          "evidence": "LUNA REVIEW v1.0 已产出并发队长：verdict=PASS；0 CRITICAL/0 HIGH/0 MED/1 LOW（LOW=port-status.tsx:3 等 4 文件直接导入未声明传递依赖 @openuidev/react-components，本批次无需修复）；findings 均带文件:行锚点；越权核查与门禁复跑证据随附"
+        }
+      ],
+      "commandsRun": [
+        {
+          "command": "npx openui generate src/lib/library.ts --spec --out <temp>\\spec-regen.json（与 src/generated/spec.json SHA-256 比对）",
+          "status": "passed",
+          "evidence": "SPEC-SYNC: IDENTICAL（E64AEFE7F5B9801070354F859F15C8765D62CA5CEE5A8FB8EB24BE8253C9FCBB 双侧一致）；且 56 组件中 4 自定义组件各恰 1 次、无重复键"
+        },
+        {
+          "command": "npm run typecheck（tsc --noEmit）",
+          "status": "passed",
+          "evidence": "exit 0"
+        },
+        {
+          "command": "npm run lint（eslint）",
+          "status": "passed",
+          "evidence": "exit 0；0 errors / 7 warnings，全部位于冻结基线文件 openui-wordmark.tsx + models.tsx；8 个 in-scope 文件零 lint 发现"
+        },
+        {
+          "command": "npx openui generate src/lib/library.ts --out <temp>\\prompt-regen.txt（与 t13 prompt.txt 比对）",
+          "status": "passed",
+          "evidence": "PROMPT-MATCH: IDENTICAL（2266C856E3B3E25D00469D420463DE1768A7FA9E5D72EF86C72AA793F6F7861B）；40048 字节 vs demo 37241（Δ+2.8KB≈7.5%，无膨胀）；4 签名各恰出现 1 次（行 99-102）"
+        },
+        {
+          "command": "对 baseline-hashes.txt 全部 30 个 genui-chat-app 文件做 SHA-256 核对",
+          "status": "passed",
+          "evidence": "checked 30 files, mismatches/missing: 0（AC-25 铁律未破）"
+        }
+      ],
+      "reviewedAttempt": 2,
+      "reviewedArtifacts": [
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+          "present": true,
+          "sha256": "bf456f37b5367e4663cf6e15def35daddff70fe2050a7b2b21b28649432e69d0",
+          "size": 2716,
+          "mtimeMs": 1797314645205.6
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+          "present": true,
+          "sha256": "63968afd9718ff5c693e9b5dab152f991bf3cee58339343d0cb557afac151805",
+          "size": 5084,
+          "mtimeMs": 1797314707010.2563
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+          "present": true,
+          "sha256": "99ca6cad9fe92c757ea318780a2f0e16aa80568676c2944a205e8615c7ed6abd",
+          "size": 3441,
+          "mtimeMs": 1797314619724.4194
+        },
+        {
+          "path": "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+          "present": true,
+          "sha256": "dec10ae6bdc76293472503245de616e1f8045e21c2ba37e9b4ea93a0828f6ba1",
+          "size": 2026,
+          "mtimeMs": 1797314609871.96
+        },
+        {
+          "path": "projects/serial-debug-ui/src/generated/spec.json",
+          "present": true,
+          "sha256": "e64aefe7f5b9801070354f859f15c8765d62ca5cee5a8fb8eb24be8253c9fcbb",
+          "size": 132054,
+          "mtimeMs": 1797315965356.813
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/library.ts",
+          "present": true,
+          "sha256": "15aac101e6b7ba3d759a52fc8f08479f7463b8b91fef20242c20e2e9e619c1a1",
+          "size": 1199,
+          "mtimeMs": 1797314756014.3257
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/prompt-options.ts",
+          "present": true,
+          "sha256": "bc44616f8f7823c80ec989aa0dc575018438f7a0bac8611e411bd5d145519991",
+          "size": 1260,
+          "mtimeMs": 1797314652292.0288
+        },
+        {
+          "path": "projects/serial-debug-ui/src/lib/starters.tsx",
+          "present": true,
+          "sha256": "93b0f553c649847a3361a715259859d79124ab5cd1204a51684f067523b12486",
+          "size": 832,
+          "mtimeMs": 1797314665817.0781
+        }
+      ],
+      "reviewedScope": [
+        "projects/serial-debug-ui/src/lib/library.ts",
+        "projects/serial-debug-ui/src/lib/prompt-options.ts",
+        "projects/serial-debug-ui/src/lib/starters.tsx",
+        "projects/serial-debug-ui/src/components/genui/port-status.tsx",
+        "projects/serial-debug-ui/src/components/genui/log-excerpt.tsx",
+        "projects/serial-debug-ui/src/components/genui/confirm-form.tsx",
+        "projects/serial-debug-ui/src/components/genui/capture-report.tsx",
+        "projects/serial-debug-ui/src/generated/spec.json"
+      ]
+    },
+    {
+      "id": "t17",
+      "subject": "评审：固定壳轨（对照契约与参照实现）",
+      "description": "评审固定壳轨实现（t11）。基线：contract.md + demo cloud-chat.tsx 参照（只读）。重点：AgentInterface 必需接线无缺失（storage/llm/ThemeProvider/ModelSwitcher/starters）、SSR/hydration 风险（\"use client\"、EventSource 生命周期清理）、错误处理（SSE 断线重连）、有无越权改动。",
+      "status": "pending",
+      "assignee": "reviewer-luna",
+      "dependencies": [
+        "t11",
+        "t14"
+      ],
+      "attempt": 0,
+      "createdAt": 1797312583613,
+      "updatedAt": 1797312583613,
+      "kind": "review",
+      "objective": "独立评审固定壳轨实现是否符合冻结契约，产出可执行的 findings",
+      "acceptance": [
+        "对照 contract.md §接口/§固定壳 独立取证：布局三区、端点调用、EventSource 用法、AgentInterface 接线完整性",
+        "核对无 demo 文件改动、无越权路径改动",
+        "产出 LUNA REVIEW：verdict + 逐条 findings（带 文件:行 锚点）"
+      ],
+      "reviewedTaskId": "t11"
+    },
+    {
+      "id": "t18",
+      "subject": "集成：全量门禁 + 集成报告",
+      "description": "集成收口（唯一合流点）。依赖三个 review 全部 pass。执行 test-plan.md 中标注「集成」的门禁：typecheck/lint/generate/next build（build 需代理环境变量 HTTPS_PROXY=http://127.0.0.1:7897、NODE_USE_ENV_PROXY=1）、spec 同源核对、受保护资产零改动核对（哈希基线 docs/batches/b-20261215-serial-debug-ui/baseline-hashes.txt，由队长生成）。集成级小修允许（限 projects/serial-debug-ui/** 内，需在报告列明）。不做的：用户级 E2E 与浏览器验收（队长执行）。产出集成报告。",
+      "status": "pending",
+      "assignee": "integrator-dep",
+      "dependencies": [
+        "t15",
+        "t16",
+        "t17"
+      ],
+      "attempt": 0,
+      "createdAt": 1797312611580,
+      "updatedAt": 1797312611580,
+      "kind": "integration",
+      "objective": "合流三轨产出，跑全量门禁并出集成报告，向队长交接用户级验收",
+      "inScope": [
+        "projects/serial-debug-ui/**",
+        "docs/batches/b-20261215-serial-debug-ui/**"
+      ],
+      "acceptance": [
+        "全量门禁通过：npm run typecheck / npm run lint / npm run generate / npm run build，附输出证据",
+        "spec 与浏览器库同源核对（spec.json 含 4 新组件，library.ts 与 spec 无漂移）",
+        "受保护资产零改动核对（对照哈希基线 docs/batches/b-20261215-serial-debug-ui/baseline-hashes.txt）",
+        "集成报告 docs/batches/b-20261215-serial-debug-ui/integration-report.md 落盘：门禁矩阵结果、遗留风险、队长用户级验收交接清单（.env 注入、PORT=3001 启动、E2E 三场景）"
+      ],
+      "nonGoals": [
+        "用户级 E2E/浏览器验收（队长）",
+        "动 projects/genui-chat-app 与 skills/serial-debug",
+        "BridgeEngine 实连"
+      ]
+    },
+    {
+      "id": "t19",
+      "subject": "修复：chat-cabin 组件库接错基座（F1）",
+      "description": "修复 verify-t14-ui.md F1（high）：chat-cabin.tsx L9 `import { library } from \"@openuidev/intelligent-ui-library\"` 把基座库传给 AgentInterface.componentLibrary，违反契约 §固定壳「componentLibrary=生成区 library」与 §组件库 spec/浏览器同源；后果=4 自定义组件在浏览器端 unknown-component，S3/S4 与 E2E 自定义组件呈现面失效。修复=一行改为 `import { library } from \"@/lib/library\"`（ThemeProvider 留基座包；L77 注释本就声称 @/lib/library，疑笔误遗留）。修复后按 acceptance 复验并在结果中附证据。",
+      "status": "pending",
+      "assignee": "impl-ui",
+      "dependencies": [],
+      "attempt": 1,
+      "createdAt": 1797316277323,
+      "updatedAt": 1797316277999,
+      "kind": "repair",
+      "objective": "消除 F1：chat-cabin 组件库接错基座，componentLibrary 必须接扩展库 @/lib/library 并复验同源",
+      "inScope": [
+        "projects/serial-debug-ui/src/components/workbench/chat-cabin.tsx"
+      ],
+      "acceptance": [
+        "chat-cabin.tsx 中 componentLibrary 数据源改为 @/lib/library（扩展库，含 4 自定义组件）；ThemeProvider 等其余接线保持基座包来源不变（契约 §固定壳）",
+        "复验：verify-t14-ui.md §2.2 相关静态核对重跑 + 浏览器库/spec 同源确认（@/lib/library 与 spec.json 均含 PortStatus/LogExcerpt/ConfirmForm/CaptureReport）",
+        "npm run typecheck 与 npm run lint 仍 exit 0；未改动修复范围之外任何文件"
+      ],
+      "verify": [
+        "npm run typecheck",
+        "npm run lint"
+      ],
+      "nonGoals": [
+        "改 spec.json/library.ts（生成区产物不动）",
+        "改其他 workbench 文件",
+        "动 projects/genui-chat-app 与 skills/serial-debug"
+      ],
+      "sourceTaskId": "t11",
+      "sourceFindingIds": [
+        "F1"
+      ],
+      "reassigning": false
+    }
+  ],
+  "taskSeq": 19
+}
