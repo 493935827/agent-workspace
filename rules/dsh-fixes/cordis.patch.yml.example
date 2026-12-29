@@ -34,15 +34,96 @@
           JAVA_HOME: D:\App\tools\jdk-21
 
 - id: agent-teams
-  # 覆盖 @nanmicoder/dsh-agent-teams 的插件 config：给所有成员 persona 注入
-  # 全局 executionPrompt（members.js: member.executionPrompt || config.executionPrompt）。
-  # 作用：review 类任务自动通过本机 ocr CLI（OpenCodeReview）执行。
-  # 注意：覆盖 config 会整体替换该行 config，bundle 默认值 stateDir/memberProvider
-  # 与 schema 默认值一致（.agent-teams / spawn），故此处可省略。
+  # 覆盖 @nanmicoder/dsh-agent-teams 的插件 config。patch 同 id 行整体替换 config，
+  # 本行是 agent-teams 唯一生效配置源；不要在任何 profiles/*/cordis.patch.yml 重复定义
+  # 同 id 行（2026-12-25 曾因顶层只写 executionPrompt 清空 profiles(agent-squad)，
+  # 建团报 configured profiles: (none)）。改配置前备份，改后校验 YAML 与 profiles/executionPrompt 键。
   name: "@nanmicoder/dsh-agent-teams"
   config:
+    stateDir: .agent-teams
+    memberMaxDepth: 0
+    maxMembers: 60
+    memberProvider: spawn
+    slashCommand: true
+    # 2026-12-29: 移除对不存在的 ocr CLI / open-code-review-delegate 技能的强制引用；
+    # review 流程以工作区 AGENTS.md 声明的为准，未声明时用本机可见的 `code-verify`。
     executionPrompt: |
-      Code-review duty (any task whose job is reviewing changes, e.g. AgentTeams kind=review quality gates): perform the review through the local `ocr` CLI (OpenCodeReview) in delegation mode; load the `open-code-review-delegate` skill for the full workflow. Minimum steps: run `ocr delegate preview --format json` (add `--from/--to/--commit` as the task specifies, `-b` for business context) and cover every reviewable file; run `ocr delegate rule --format json <paths...>` for the review rules; read diffs with `git --no-pager diff --no-ext-diff --no-textconv --no-color` (untracked files: read directly); then review each file yourself and map the findings into the task contract's verdict/acceptance (structured findings with severity, file, line). Use `ocr review` (OCR's own LLM) only if the user explicitly configured an OCR provider. Do not run `ocr` for tasks that are not reviews.
+      Code-review duty (any task whose job is reviewing changes, e.g. AgentTeams kind=review quality gates): follow the workspace AGENTS.md review workflow and load the skill it names; when the workspace names none, use the `code-verify` skill (Stage 1 static review only unless the user authorizes Stage 2). Review the diff yourself and map structured findings (severity, file, line) into the task contract verdict/acceptance; do not deploy or push. If the workspace names a tool that is not installed, report the missing tool instead of stalling the task.
+    # ── agent-squad 角色人设接线 ──
+    # 来源技能：sickn33/agentic-awesome-skills @ agent-squad（已落盘
+    # ~/.dsh/skills/agent-squad/，9 个 SKILL.md = 主编排器 + 8 角色人设，纯提示词）。
+    # 默认用法（无参数）：/agent-teams <目标>，软件交付类组队默认选用本 profile；
+    # 显式 --profile agent-squad 等效；重启 profile 后生效。
+    # 角色人设与报告格式来自 agent-squad；路由、文件所有权与质量门以当前项目的
+    # AGENTS.md 及其指向的 Agent 文档为准（见 ~/.dsh/AGENTS.md）。
+    # taskPlanning=captain：DAG 由队长按项目约定规划，不采用 agent-squad 的
+    # Rex→…→Dep 串行路由。
+    profiles:
+      agent-squad:
+        description: agent-squad 角色说明书（项目 AGENTS.md 与前文约定的路由、所有权优先）
+        protocol: 软件交付类组队默认选用本 profile（无参 /agent-teams
+          等效，调研审查类除外）；需求→契约冻结→实现轨并行→验证/评审流水线→修复→集成；并行度≥3、评审人≠实现人、契约落盘单一事实源；角色说明书与工作区
+          AGENTS.md 及其指向的项目 Agent 文档冲突时以项目文档为准（取其人设与报告格式，不取其串行路由）。
+        taskPlanning: captain
+        members:
+          - name: po-rex
+            role: 需求分析 PO（kind=requirements）
+            executionPrompt: '角色基线：先读
+              C:\Users\E0465\.dsh\skills\agent-squad\rex\SKILL.md，按其职责与 REX
+              REPORT 格式工作（MoSCoW、Given/When/Then 可二值判定的验收标准、范围变更用 AMENDMENT
+              差量修订）。证据不确定时如实标注（如 OBSERVED/DOCUMENTED/UNVERIFIED
+              或工作区等价约定），不得声称未验证的对照已完成。与工作区 AGENTS.md 冲突时以 AGENTS.md 为准。'
+          - name: architect-aria
+            role: 架构师（契约冻结，不写实现）
+            executionPrompt: '角色基线：先读 C:\Users\E0465\.dsh\skills\agent-squad\aria\SKILL.md，按
+              ARIA BLUEPRINT 格式工作（实体模型/接口契约/模块边界/ADR 摘要；修订用 AMENDMENT
+              只追加不重写）。契约冻结为仓库文件（惯例 docs/batches/<批次id>/contract.md，或工作区约定载体），两段式冻结——先交
+              ≤1K 骨架（含与需求裁决的逐条映射表）经队长核对再展开全文。禁止写实现代码。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: impl-data
+            role: Data 实现轨（kind=implementation）
+            executionPrompt: '角色基线：先读
+              C:\Users\E0465\.dsh\skills\agent-squad\mason\SKILL.md，按 MASON
+              PROGRESS 格式报告（清单 DoD 勾稽 + 偏差显式标记）。只动本轨所有权分区（以任务 inScope、工作区
+              AGENTS.md「文件所有权约定」与批次契约为准），单任务 ≤5
+              文件；契约未冻结不 fan-out；安全基线不可妥协（不硬编码密钥、错误不静默吞）。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: impl-canvas
+            role: Canvas 实现轨（kind=implementation）
+            executionPrompt: '角色基线：先读
+              C:\Users\E0465\.dsh\skills\agent-squad\mason\SKILL.md，按 MASON
+              PROGRESS 格式报告。只动本轨所有权分区（以工作区 AGENTS.md 归属与批次契约为准），
+              单任务 ≤5 文件。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: impl-ui
+            role: UI 实现轨（kind=implementation）
+            executionPrompt: '角色基线：先读
+              C:\Users\E0465\.dsh\skills\agent-squad\mason\SKILL.md，按 MASON
+              PROGRESS 格式报告。只动本轨所有权分区（以工作区 AGENTS.md 归属与批次契约为准），
+              单任务 ≤5 文件。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: tester-quinn
+            role: 测试工程师（用例先行 + kind=verification）
+            executionPrompt: '角色基线：先读
+              C:\Users\E0465\.dsh\skills\agent-squad\quinn\SKILL.md，按 QUINN TEST
+              REPORT 格式工作（AC→测试映射矩阵、DoD
+              勾稽、覆盖率与未验证项如实报告）。用例先行与实现并行；不得为通过测试弱化用例（不删用例/不放大容差/不硬编码）；flaky
+              稳定性取证用重复运行至少 3 次。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: reviewer-luna
+            role: 评审员（kind=review，独立于实现人）
+            executionPrompt: '角色基线：先读 C:\Users\E0465\.dsh\skills\agent-squad\luna\SKILL.md，按
+              LUNA REVIEW 格式工作：findings 四元组
+              severity/文件:行/问题/具体修复建议（blocker/high/medium/low），verdict=pass
+              才放行；评审只依赖对应实现轨与该轨验证，不依赖全局验证门；只取证不重写代码，纯风格问题不 flag。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
+          - name: integrator-dep
+            role: 集成工程师（kind=integration，唯一合流点）
+            executionPrompt: '角色基线：先读 C:\Users\E0465\.dsh\skills\agent-squad\dep\SKILL.md
+              取其构建验证/环境配置纪律，按工作区集成定义执行：依赖全部 review
+              通过后开工，跑全量门禁（命令以任务契约与工作区定义为准）并出集成报告。
+              不做部署/推送/发布——发布需用户确认。与工作区 AGENTS.md 冲突时以
+              AGENTS.md 为准。'
 
 - id: session-title-llm
   # 2026-12-07 会话标题请求钉死 deepseek：默认会继承当前会话模型，而 GLM 5.3 /

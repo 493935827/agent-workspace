@@ -1,14 +1,16 @@
-<#
+﻿<#
 .SYNOPSIS
   Agent Console 注入补丁：在 @nanmicoder/dsh-agent-teams 的客户端 bundle 里
   1) 注册右侧栏 "Agent Console" Tab（iframe 内嵌 http://127.0.0.1:5731 仪表盘）
   2) 注册会话头 "Agent Console" 按钮（点击打开该 Tab）
   3) 监听 postMessage 实现点击会话卡跳转到 DSH 对应对话
-     （普通会话 sessions.open；子代理走 openMember 父子导航；GUI 存在
+     （DSH 0.3.x：导航归 uiWorkspace.openSession；旧版退回 sessions.open /
+      openMember 父子导航；子代理带 parentSessionId + mode 地址；GUI 存在
       "session-xxx" 与裸 uuid 两种 id 格式，失败自动换格式重试）
   4) 全局浮动入口（不依赖会话）：右下角常驻圆形按钮 #agent-console-fab
-     + 徽标 #agent-console-fab-badge（15s 轮询 5731/api/snapshot，
-     待审批(≤72h)+暂停/需介入+悬空失败（未读不计）——与面板 computeAttention 逐条镜像）
+     + 徽标 #agent-console-fab-badge（15s 轮询 5731/api/snapshot，只读服务端
+     snap.badge.count/at/lastSnapshotAt，客户端不计算注意力；失败或落后 >30s
+     保留末值并标注“数据过期 HH:MM”，恢复后清除）
      + 点击开右侧滑出面板 #agent-console-overlay
      （内嵌同源 iframe，标题栏"关闭"按钮，Esc 关闭）
 .DESCRIPTION
@@ -19,14 +21,26 @@
   - 注意：若有其他 agent 并发修改同一 bundle，可能发生读改写竞态；被覆盖时重跑
     本脚本即可。首次运行自动备份原始文件（*.pre-console.bak）
 .EXAMPLE
-  .\agent-console-inject.ps1          # 注入
+  .\agent-console-inject.ps1          # 注入（默认按 DSH_PROFILE 选当前 profile）
   .\agent-console-inject.ps1 -Reset   # 还原（从 .pre-console.bak 恢复）
 #>
 param(
   [switch]$Reset,
-  [string]$Target = "C:\Users\E0465\.dsh\profiles\web\node_modules\@nanmicoder\dsh-agent-teams\lib\client.js"
+  [string]$Target = ""
 )
 $ErrorActionPreference = 'Stop'
+
+# 默认目标：当前运行 profile（DSH_PROFILE=desktop/web）；无环境变量时优先 desktop，再退 web
+if (-not $Target) {
+  $prof = $env:DSH_PROFILE
+  if (-not $prof) { $prof = 'desktop' }
+  $candidate = Join-Path $env:USERPROFILE ".dsh\profiles\$prof\node_modules\@nanmicoder\dsh-agent-teams\lib\client.js"
+  if (-not (Test-Path $candidate) -and -not $env:DSH_PROFILE) {
+    $alt = Join-Path $env:USERPROFILE '.dsh\profiles\web\node_modules\@nanmicoder\dsh-agent-teams\lib\client.js'
+    if (Test-Path $alt) { $candidate = $alt }
+  }
+  $Target = $candidate
+}
 
 $MARK_START = '/*dsh-agent-console:v1*/'
 $MARK_END = '/*dsh-agent-console:end*/'
@@ -74,24 +88,41 @@ $inject = @'
 				});
 				const acNavigate = (payload) => {
 					try {
-						const child = String((payload && payload.sessionId) || "");
-						if (!child) return;
+						const raw = String((payload && payload.sessionId) || "");
+						if (!raw) return;
 						const parent = payload.parentSessionId ? String(payload.parentSessionId) : "";
-						if (parent && typeof openMember === "function") {
-							openMember(parent, child);
-						} else if (ctx.sessions && typeof ctx.sessions.open === "function") {
-							try {
-								ctx.sessions.open(child);
-							} catch (errFormat) {
-								/* GUI 会话列表存在两种 id 格式（session-xxx 与裸 uuid），换格式重试 */
-								const bare = child.startsWith("session-") ? child.slice(8) : "session-" + child;
-								ctx.sessions.open(bare);
+						const mode = (payload && (payload.mode === "one-shot" || payload.mode === "continuable" || payload.mode === "unknown")) ? payload.mode : "unknown";
+						/* GUI 会话列表存在两种 id 格式（session-xxx 与裸 uuid），失败自动换格式重试 */
+						const variants = [raw];
+						if (raw.startsWith("session-")) variants.push(raw.slice(8));
+						else variants.push("session-" + raw);
+						const ws = (typeof ctx.get === "function") ? ctx.get("uiWorkspace") : (ctx.uiWorkspace || undefined);
+						const reveal = () => { try { if (ctx.layout && typeof ctx.layout.selectPanel === "function") ctx.layout.selectPanel(null); } catch (_) {} };
+						if (ws && typeof ws.openSession === "function") {
+							/* DSH 0.3.x：导航归 view owner（uiWorkspace.openSession），ctx.sessions 不再有 open()。
+							   子代理必须带完整的 parent/child/mode 地址（mode 不匹配会被 validateAddress 拒绝）。 */
+							for (let i = 0; i < variants.length; i++) {
+								try {
+									if (parent) ws.openSession({ parentSessionId: parent, childSessionId: variants[i], mode: mode });
+									else ws.openSession(variants[i]);
+									break;
+								} catch (errFormat) { if (i === variants.length - 1) throw errFormat; }
 							}
-							try { if (ctx.layout && typeof ctx.layout.selectPanel === "function") ctx.layout.selectPanel(null); } catch (_) {}
-						} else {
-							console.warn("agent-console: no session navigation service available for", child);
+							reveal();
 							return;
 						}
+						if (parent && typeof openMember === "function") {
+							openMember(parent, raw);
+							return;
+						}
+						if (ctx.sessions && typeof ctx.sessions.open === "function") {
+							for (let i = 0; i < variants.length; i++) {
+								try { ctx.sessions.open(variants[i]); break; } catch (errFormat) { if (i === variants.length - 1) throw errFormat; }
+							}
+							reveal();
+							return;
+						}
+						console.warn("agent-console: no session navigation service available for", raw);
 						/* 用户指令：跳转后不自动收起右栏（原 isExpanded/toggleExpanded 收起逻辑整段删除），面板保持打开由用户自行关闭 */
 					} catch (error) { console.warn("agent-console: navigate failed", error); }
 				};
@@ -104,62 +135,85 @@ $inject = @'
 				if (window.__agentConsoleNavigate) window.removeEventListener("message", window.__agentConsoleNavigate);
 				window.__agentConsoleNavigate = acMessageHandler;
 				window.addEventListener("message", acMessageHandler);
-				/* 全局浮动入口：不依赖会话，主页/会话内常驻；徽标 = 注意力规则紧凑版（待审批≤72h + halted/escalated + 悬空失败；未读不计），与面板 computeAttention 互为镜像 */
+				/* 全局浮动入口：不依赖会话，主页/会话内常驻；徽标只读服务端 snap.badge（5731/api/snapshot），
+				   与面板/浮层同源同算（服务端单点），客户端不再计算团队注意力；FAB 只做 GET，不写任何状态。 */
 				if (!document.getElementById("agent-console-fab")) {
 					const acFab = document.createElement("button");
 					acFab.id = "agent-console-fab";
 					acFab.title = "Agent Console";
-					acFab.setAttribute("aria-label", "Agent Console");
+					acFab.setAttribute("aria-label", "需要处理 0 项");
 					acFab.style.cssText = "position:fixed;right:14px;bottom:18px;z-index:2147483000;width:38px;height:38px;border-radius:50%;border:1px solid #334155;background:rgba(15,23,42,.85);color:#22C55E;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.45);padding:0;";
 					acFab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"></rect><path d="M7 9l3 3-3 3"></path><path d="M13 15h4"></path></svg><span id="agent-console-fab-badge" style="position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#DC2626;color:#fff;font:600 10px/16px Consolas,monospace;text-align:center;padding:0 4px;display:none;box-sizing:border-box;"></span>';
 					document.body.appendChild(acFab);
 					const acBadge = acFab.querySelector("#agent-console-fab-badge");
+					/* 徽标只读服务端 snap.badge（GET /api/snapshot，与面板/浮层同源同算，不在客户端计算注意力）。
+					   只存最后一次成功值；请求失败或 badge 落后 >30s 时保留末值并标注“数据过期 HH:MM”
+					   （HH:MM = 最后一次成功快照时间），恢复后清除；FAB 不做任何 POST 写入。 */
+					const AC_BADGE_STALE_MS = 30000;
+					let acBadgeCount = null;
+					let acBadgeAt = null;
+					let acBadgeStale = false;
+					const acFmtClock = (ts) => {
+						try {
+							const n = Number(ts);
+							if (!Number.isFinite(n) || n <= 0) return "--:--";
+							const d = new Date(n);
+							const p = (x) => String(x).padStart(2, "0");
+							return p(d.getHours()) + ":" + p(d.getMinutes());
+						} catch (_) { return "--:--"; }
+					};
+					const acRenderBadge = () => {
+						const count = acBadgeCount == null ? 0 : acBadgeCount;
+						acBadge.textContent = count > 0 ? String(count) : "";
+						acBadge.style.display = count > 0 ? "block" : "none";
+						const staleText = acBadgeStale ? "（数据过期 " + acFmtClock(acBadgeAt) + "）" : "";
+						acFab.setAttribute("aria-label", "需要处理 " + count + " 项" + staleText);
+						acFab.title = "Agent Console" + staleText;
+					};
 					const acRefreshBadge = () => {
 						try {
 							fetch("http://127.0.0.1:5731/api/snapshot").then((r) => r.json()).then((s) => {
-								/* 徽标 = 注意力项计数，与面板 app.js computeAttention 逐条镜像（R1/F-1 对齐）。
-								① 待审批：awaiting_review 且 !(createdAt && now-createdAt>72h)（超时沉底）
-								②③ halted / escalated（archived / phase==='ended' 团队外层排除）
-								④ 悬空失败充要条件 = !hasSuccessor(任意状态任务依赖它) && !superseded(创建序在其后的任务存在 completed)
-								   —— 忙团队（in_progress/pending）不再整体跳过：面板仅降级 warn，计数口径一致；未读不计。
-								每类各计 1 项，同团队多类可叠加（与面板 items 计数一致；面板 dismissFilter 手动忽略为
-								用户本地态，FAB 不感知）。 */
-								const now = Date.now();
-								const teams = (s && Array.isArray(s.teams)) ? s.teams : [];
-								let n = 0;
-								for (const t of teams) {
-									if (!t || t.archived || t.phase === "ended") continue;
-									if (t.planReviewState === "awaiting_review" && !(t.createdAt && now - Number(t.createdAt) > 259200000)) n++;
-									if (t.phase === "halted") n++;
-									if (t.phase === "escalated") n++;
-									const tasks = Array.isArray(t.tasks) ? t.tasks : [];
-									let dangling = 0;
-									for (let fi = 0; fi < tasks.length; fi++) {
-										const f = tasks[fi];
-										if (!f || f.status !== "failed") continue;
-										let hasSuccessor = false;
-										for (const k of tasks) { if (k && k !== f && Array.isArray(k.dependencies) && k.dependencies.indexOf(f.id) !== -1) { hasSuccessor = true; break; } }
-										if (hasSuccessor) continue;
-										let superseded = false;
-										for (let ki = fi + 1; ki < tasks.length; ki++) { if (tasks[ki] && tasks[ki].status === "completed") { superseded = true; break; } }
-										if (!superseded) dangling++;
-									}
-									if (dangling > 0) n++;
+								const badge = (s && typeof s === "object" && s.badge && typeof s.badge === "object") ? s.badge : null;
+								const count = badge ? (Number(badge.count) || 0) : null;
+								const at = Number(badge && badge.at) || Number(s && s.lastSnapshotAt) || 0;
+								if (count != null) {
+									acBadgeCount = count;
+									acBadgeAt = at > 0 ? at : Date.now();
 								}
-								acBadge.textContent = n > 0 ? String(n) : "";
-								acBadge.style.display = n > 0 ? "block" : "none";
-							}).catch(() => {});
-						} catch (_) {}
+								acBadgeStale = count == null || (acBadgeAt != null && Date.now() - acBadgeAt > AC_BADGE_STALE_MS);
+								acRenderBadge();
+							}).catch(() => { acBadgeStale = true; acRenderBadge(); });
+						} catch (_) { acBadgeStale = true; acRenderBadge(); }
 					};
+					acRenderBadge();
 					acRefreshBadge();
 					if (window.__agentConsoleFabTimer) clearInterval(window.__agentConsoleFabTimer);
 					window.__agentConsoleFabTimer = setInterval(acRefreshBadge, 15000);
 					let acOverlay = null;
+					const acMeasureTopInset = () => {
+						try {
+							/* 桌面版主进程用 titleBarOverlay 在右上角画原生 —□✕（height:40），不在 DOM 里，elementsFromPoint 量不到；WCO API 是权威来源 */
+							const wco = navigator.windowControlsOverlay;
+							if (wco && wco.visible) {
+								const r = wco.getTitlebarAreaRect();
+								if (r && r.height > 0) return Math.min(Math.ceil(r.height), 120);
+							}
+						} catch (_) {}
+						try {
+							let best = 0;
+							for (const el of document.elementsFromPoint(window.innerWidth - 6, 8)) {
+								const r = el.getBoundingClientRect();
+								if (r.height > 0 && r.height <= 120) best = Math.max(best, r.bottom);
+							}
+							if (best > 0) return Math.min(Math.ceil(best), 120);
+						} catch (_) {}
+						return 0;
+					};
 					const acOpenOverlay = () => {
 						if (acOverlay) return;
 						acOverlay = document.createElement("div");
 						acOverlay.id = "agent-console-overlay";
-						acOverlay.style.cssText = "position:fixed;top:0;right:0;bottom:0;width:min(640px,94vw);z-index:2147483001;background:#0F172A;border-left:1px solid #334155;box-shadow:-12px 0 40px rgba(0,0,0,.5);display:flex;flex-direction:column;";
+						acOverlay.style.cssText = "position:fixed;top:" + acMeasureTopInset() + "px;right:0;bottom:0;width:min(640px,94vw);z-index:2147483001;background:#0F172A;border-left:1px solid #334155;box-shadow:-12px 0 40px rgba(0,0,0,.5);display:flex;flex-direction:column;";
 						const acBar = document.createElement("div");
 						acBar.style.cssText = "display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #334155;color:#F8FAFC;font:600 13px/1.4 'Segoe UI','Microsoft YaHei',sans-serif;box-sizing:border-box;";
 						const acTitle = document.createElement("span");

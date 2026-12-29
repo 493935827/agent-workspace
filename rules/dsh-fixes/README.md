@@ -12,14 +12,14 @@
 | `run-llm-router-proxy.cmd` | `~/.dsh/run-llm-router-proxy.cmd` | 代理启动包装（看门狗 `DshLlmFailoverProxy` 每 5 分钟健康检查自启） |
 | `dsh-web-restart.ps1` | `~/.dsh/dsh-web-restart.ps1` | Web 重启脚本（必须从 DSH 进程树外跑，否则自杀） |
 | `run-web-restart.cmd` | `~/.dsh/run-web-restart.cmd` | 重启脚本的独立控制台入口 |
-| `settings.yaml.example` | `~/.dsh/settings.yaml` | 模型配置模板：`retryPolicy.maxRetries=1` 防 retry storm、maxTokens 131072、baseURL 指代理 |
-| `cordis.patch.yml.example` | `~/.dsh/cordis.patch.yml` | 插件配置模板：MCP 注册（rea / craft-anything / chrome-devtools）、会话标题钉 deepseek、AgentTeams 覆盖 |
+| `settings.yaml.example` | `~/.dsh/settings.yaml` | 历史模型配置模板（本机当前无 `~/.dsh/settings.yaml`；模型路由/重试配置现位于 `profiles/web/cordis.patch.yml` 的 `llm-pi-ai` 行） |
+| `cordis.patch.yml.example` | `~/.dsh/cordis.patch.yml` | 全局插件配置快照：MCP 注册（rea / craft-anything / chrome-devtools）、会话标题钉 deepseek、agent-teams 唯一配置源（含 agent-squad profiles 与全局 review executionPrompt） |
 
 ## 部署到新机（替换 `~/.dsh` 同名文件）
 
 1. 先装 DSH 本体（`packages/dsh-offline-*.7z`），确认 `%LOCALAPPDATA%\dsh-offline` 就绪。
 2. 拷 `llm-router-proxy.cjs`、`run-llm-router-proxy.cmd`、`dsh-web-restart.ps1`、`run-web-restart.cmd` 到 `~/.dsh\`（原样，路径不需改）。
-3. 拷 `settings.yaml.example` → `~/.dsh\settings.yaml`、`cordis.patch.yml.example` → `~/.dsh\cordis.patch.yml`，**按新机实际路径改** `cordis.patch.yml` 里的绝对路径（rea / craft-anything / chrome-devtools 三处 `command`/`args`）。
+3. 拷 `cordis.patch.yml.example` → `~/.dsh\cordis.patch.yml`，**按新机实际路径改** `cordis.patch.yml` 里的绝对路径（rea / craft-anything / chrome-devtools 三处 `command`/`args`）；模型路由/重试配置按目标 profile 的 `cordis.patch.yml`（`llm-pi-ai` 行）同步，`settings.yaml.example` 仅作历史参考。
 4. 设环境变量 `INNOSTAR_API_KEY`（门户取，勿入库）。
 5. 启动代理：`wscript.exe //B //Nologo run-llm-router-proxy.cmd`，`curl http://127.0.0.1:8791/health` 应返回 `ok`。
 6. 起 web，确认 `/health` 正常、小请求能 200。

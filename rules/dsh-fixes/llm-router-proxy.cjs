@@ -106,6 +106,21 @@ const CONFIG = {
   // apart (SSE-SPLIT), emits every event with its own blank-line terminator,
   // and pulls an embedded "[DONE]" out of the finish line (SSE-DONE-EMBEDDED).
   sseJoinMultiLineEvents: true,
+  // 2026-12-09 "pi-ai stream idle timeout after 300000ms" root cause: while the
+  // proxy holds a client stream open but writes NOTHING, DSH's pi-ai idle
+  // watchdog (dsh-llm-pi-ai, streamIdleTimeoutMs default 3e5, rearmed per
+  // received chunk) fires after 5 min of silence and kills the turn. Two silent
+  // spans produce exactly that: (a) the POLL loop when all candidates failed
+  // transiently (up to pollBudgetMs of nothing), and (b) the auto-continue splice
+  // (awaiting the follow-up upstream's first byte). Observed 2026-12-09
+  // session-64e60a91: 4 chunks, then 300s silence, two attempts in a row.
+  // Fix: once upstream headers are sent, emit a data heartbeat on a short
+  // interval until real data resumes. An SSE COMMENT (": ping") is NOT enough -
+  // the client's SSE decoder skips comments without yielding, so DSH's iterator
+  // still sits in next() and its watchdog still fires. The heartbeat must be a
+  // real, parseable chunk with an empty delta (no content, no finish_reason),
+  // which every OpenAI-compatible client treats as a no-op delta.
+  sseKeepaliveMs: 50000,
 };
 
 // ---------- logging ----------
@@ -203,7 +218,15 @@ function upstreamChat(reqBodyObj, candidate, clientReq, activeRef) {
           'content-length': payload.length,
         },
       },
-      resolve,
+      (res) => {
+        // 2026-12-09: req.setTimeout() is INACTIVITY-based and stays armed for
+        // the whole request, so a 20s header budget also killed live streams 20s
+        // in ("STREAM-ERR ... aborted", surfacing as a truncated answer plus a
+        // client-side idle timeout). Disarm it the moment headers arrive; the
+        // body is then bounded by firstByteTimeoutMs / streamIdleMs instead.
+        req.setTimeout(0);
+        resolve(res);
+      },
     );
     activeRef.upstream = req;
     req.setTimeout(CONFIG.headerTimeoutMs, () => {
@@ -267,6 +290,51 @@ function sendHeaders(clientRes, upstreamRes, status, extra) {
   }
   Object.assign(h, extra || {});
   clientRes.writeHead(status, h);
+}
+
+// ---------- SSE keepalive ----------
+// Keep a client stream alive through a silent span. DSH's pi-ai watchdog arms a
+// 5-minute timer per outstanding read of the ADAPTER's iterator, and the OpenAI
+// SSE decoder drops comment lines without yielding - so an SSE comment keeps
+// the socket warm but NOT the watchdog. The keepalive therefore writes a real
+// chat.completion.chunk whose delta is empty and whose finish_reason is null:
+// the decoder parses it, yields it, the adapter sees a valid chunk with no
+// content and re-arms its watchdog, and no client-visible text changes.
+function startKeepalive(clientRes, tag, model, rid) {
+  let pings = 0;
+  let timer = null;
+  const beatChunk = () => ({
+    id: 'chatcmpl-proxy-keepalive-' + rid,
+    object: 'chat.completion.chunk',
+    created: Math.floor(Date.now() / 1000),
+    model,
+    choices: [{ index: 0, delta: {}, finish_reason: null }],
+  });
+  const stop = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+  };
+  const arm = () => {
+    stop();
+    if (clientRes.destroyed || clientRes.writableEnded) return;
+    timer = setTimeout(() => {
+      timer = null;
+      if (clientRes.destroyed || clientRes.writableEnded) return;
+      try {
+        clientRes.write('data: ' + JSON.stringify(beatChunk()) + '\n\n');
+        if (pings++ === 0) log(`KEEPALIVE ${tag} empty-delta heartbeat every ${CONFIG.sseKeepaliveMs}ms while silent`);
+      } catch {
+        return;
+      }
+      arm();
+    }, CONFIG.sseKeepaliveMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  };
+  arm();
+  return {
+    beat: arm,
+    stop,
+    pings: () => pings,
+  };
 }
 
 // ---------- SSE model rewrite + bogus-length auto-continue ----------
@@ -640,6 +708,9 @@ async function streamWithAutoContinue(opts) {
         writeHeld(seg);
         return continuations;
       }
+      // The keepalive is already running from the outer streaming path; the
+      // follow-up request's prefill can exceed the client's idle budget, so the
+      // silent window here must stay covered by SSE comments.
       const first = await firstChunk(nextRes, CONFIG.firstByteTimeoutMs);
       if (!first) {
         nextRes.destroy();
@@ -761,6 +832,11 @@ async function handleChat(clientReq, clientRes) {
               'x-requested-model': requested,
               'cache-control': 'no-cache',
             });
+            // headers are out: keep the client stream alive through any silent
+            // span (silent upstream, or the continue-splice below) so a client
+            // idle watchdog cannot kill a turn the proxy is still serving
+            const ka = startKeepalive(clientRes, `rid=${rid}`, requested, rid);
+            try {
             // Forward the first chunk only when it ends on a line boundary: a raw
             // chunk cut inside a data line would glue onto the next forwarded line
             // and the client would see one unparseable SSE event.
@@ -774,7 +850,16 @@ async function handleChat(clientReq, clientRes) {
                 accept: clientReq.headers['accept'] || 'application/json',
               },
             });
-            log(`served-by=${cand} rid=${rid} requested=${requested} stream=200 total_ms=${Date.now() - started} queue_ms=${qms} round=${round} continuations=${continued}`);
+            log(`served-by=${cand} rid=${rid} requested=${requested} stream=200 total_ms=${Date.now() - started} queue_ms=${qms} round=${round} continuations=${continued} keepalive_pings=${ka.pings()}`);
+            } finally {
+              ka.stop();
+            }
+            // The stream is finished: terminate the response. Without this the
+            // client socket stays open with every byte already delivered, and a
+            // client-side idle watchdog fires on an answer that actually
+            // completed (2026-12-09: "[DONE] received yet the turn still ended
+            // with a 300s pi-ai idle timeout").
+            if (!clientRes.writableEnded) clientRes.end();
             return;
           } else {
             const full = await readAll(res, CONFIG.nonStreamTimeoutMs - (Date.now() - started));

@@ -4,8 +4,10 @@
   AgentTeams (dsh-agent-teams) switch for the DeepSeek Harness "web" profile.
 
 .DESCRIPTION
-  Manages the plugin's master switch in the profile's cordis.patch.yml and can
-  fully uninstall the plugin later.
+  Manages the plugin's master switch in the single global ~/.dsh/cordis.patch.yml.
+  Do not duplicate the agent-teams entry in profiles/*/cordis.patch.yml: a patch
+  for the same id replaces the whole config. Package and bundle checks still read
+  the web profile's package.json; uninstall still targets the web profile.
 
 .USAGE
   pwsh/powershell -File agent-teams-switch.ps1 status            # show current state
@@ -33,10 +35,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $profileDir = Join-Path $DshHome "profiles\$ProfileName"
-$patchFile  = Join-Path $profileDir 'cordis.patch.yml'
+$patchFile  = Join-Path $DshHome 'cordis.patch.yml'
 $pkgFile    = Join-Path $profileDir 'package.json'
 
-if (-not (Test-Path $patchFile)) { throw "profile patch file not found: $patchFile" }
+if (-not (Test-Path $patchFile)) { throw "global patch file not found: $patchFile" }
 
 function Get-PluginBlockRange([string[]]$lines) {
   # Returns @(startIndex, endIndex) of the "- id: <PluginId>" yaml block, or $null.
@@ -66,6 +68,22 @@ function Save-PatchFile([string[]]$lines) {
   [System.IO.File]::WriteAllText($patchFile, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
 }
 
+function Set-DisabledValue([string[]]$lines, [bool]$value) {
+  $range = Get-PluginBlockRange $lines
+  if (-not $range) { return $lines }
+  $text = if ($value) { 'true' } else { 'false' }
+  for ($i = $range[0]; $i -le $range[1]; $i++) {
+    if ($lines[$i] -match '^(\s*)disabled:\s*\S+') {
+      $lines[$i] = "$($Matches[1])disabled: $text"
+      return $lines
+    }
+  }
+  # Entry exists without a disabled flag: insert one directly under the id line.
+  $before = $lines[0..$range[0]]
+  $after = if ($range[0] + 1 -lt $lines.Count) { $lines[($range[0] + 1)..($lines.Count - 1)] } else { @() }
+  return @($before + "  disabled: $text" + $after)
+}
+
 $lines = [System.IO.File]::ReadAllLines($patchFile)
 $pkg = Get-Content $pkgFile -Raw | ConvertFrom-Json
 $installed = [bool]($pkg.dependencies.PSObject.Properties.Name -contains $PackageName)
@@ -78,7 +96,8 @@ try { $ver = (Get-Content (Join-Path $profileDir "node_modules\$PackageName\pack
 switch ($Action) {
 
   'status' {
-    Write-Host "== AgentTeams switch status ($ProfileName profile) =="
+    Write-Host "== AgentTeams switch status ($ProfileName profile / global patch) =="
+    Write-Host ("  patch file        : {0}" -f $patchFile)
     Write-Host ("  package installed : {0}{1}" -f $installed, $(if ($installed) { " (v$ver)" } else { '' }))
     Write-Host ("  in bundle stack   : {0}" -f $inBundles)
     Write-Host ("  patch entry       : {0}" -f $(if ($null -ne $disabled) { "present" } else { "MISSING (treat as off)" }))
@@ -91,26 +110,18 @@ switch ($Action) {
     if (-not $installed) { throw "plugin is not installed; install it first (dsh plugin --profile $ProfileName add --save-exact $PackageName@0.1.28 --ignore-scripts)" }
     $range = Get-PluginBlockRange $lines
     if (-not $range) {
-      $lines += "- id: $PluginId"
-      $lines += '  disabled: false'
-      Save-PatchFile $lines
-      Write-Host "[on] added patch entry (disabled: false)"
-    } else {
-      for ($i = $range[0]; $i -le $range[1]; $i++) {
-        if ($lines[$i] -match '^(\s*)disabled:\s*\S+') { $lines[$i] = "$($Matches[1])disabled: false" }
-      }
-      Save-PatchFile $lines
-      Write-Host "[on] master switch set to disabled: false"
+      throw "agent-teams entry is missing from $patchFile; restore it from ~/.dsh/backups (adding an empty entry would clear the plugin config)"
     }
+    $lines = Set-DisabledValue $lines $false
+    Save-PatchFile $lines
+    Write-Host "[on] master switch set to disabled: false"
     Write-Host "[on] restart the web profile to apply (see header comment)"
   }
 
   'off' {
     $range = Get-PluginBlockRange $lines
     if (-not $range) { Write-Host "[off] no patch entry found - plugin is already fully off (config-wise)"; return }
-    for ($i = $range[0]; $i -le $range[1]; $i++) {
-      if ($lines[$i] -match '^(\s*)disabled:\s*\S+') { $lines[$i] = "$($Matches[1])disabled: true" }
-    }
+    $lines = Set-DisabledValue $lines $true
     Save-PatchFile $lines
     Write-Host "[off] master switch set to disabled: true - plugin code stays installed but never loads"
     Write-Host "[off] restart the web profile to apply (see header comment)"

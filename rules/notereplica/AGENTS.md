@@ -178,6 +178,16 @@ warmup[各轨]（与 requirements/architecture 同期并行预热，简报供架
 - ❌ 评审等全局门：review 依赖全量验证完成才开工（应绑定对应轨道即完即评，评审段与尾部实现并行）
 - ❌ 质量门降级：验证/评审任务不带 kind=verification/review + objective/acceptance（缺 kind 即无质量门契约，verdict 不参与合流判定，「评审绑定单轨」对它失效；实测 agent-console-completion 3 处、agent-teams-ui-conflict-fix 1 处）
 
+## 全局 Agent 上下文维护（改动全局配置/规则后必须跑）
+
+| 规则 | 强制物 |
+| --- | --- |
+| agent-teams 只在 `~/.dsh/cordis.patch.yml` 定义，profiles 不重复 | `node scripts/check-global-agent-docs.mjs`（YAML 解析 + 重复行/关键键断言） |
+| 全局 executionPrompt 引用的技能/CLI 必须存在且模型可见 | 同上（技能副本遮蔽、CLI 存在性、角色文件路径） |
+| `profiles.agent-squad` 不得指向 `profiles/*/cordis.patch.yml` | 同上（AGENTS.md 回归 lint） |
+| GLM 预设描述/注释中的路由与上下文事实跟 profile 配置一致 | 同上（settings.yaml/zhipuai/1M 过期词检查） |
+| 规则与工具件镜像、live `~/.dsh` 脚本与仓库逐字节一致 | 同上（哈希对比；失败项按提示同步） |
+
 ## 多智能体团队并发预算（AgentTeams）
 
 额度按模型组**独立计算**（Innostar 网关，超限自动排队不拒绝）：
@@ -199,7 +209,7 @@ warmup[各轨]（与 requirements/architecture 同期并行预热，简报供架
 
 ### 角色说明书自动接线（agent-squad，组队默认）
 
-组队（含「自动启用策略」触发的组队）时，**成员角色说明书自动挂 `agent-squad` 技能**（`C:\Users\E0465\.dsh\skills\agent-squad\`，9 个 SKILL.md = 主编排器 + 8 角色人设，纯提示词无脚本）。插件已配置 `profiles.agent-squad`（`~/.dsh/profiles/web/cordis.patch.yml`，生效于 profile 重启）：
+组队（含「自动启用策略」触发的组队）时，**成员角色说明书自动挂 `agent-squad` 技能**（`C:\Users\E0465\.dsh\skills\agent-squad\`，9 个 SKILL.md = 主编排器 + 8 角色人设，纯提示词无脚本）。插件已配置 `profiles.agent-squad`（唯一配置源：`~/.dsh/cordis.patch.yml` 的 `id: agent-teams` 行；不要写进 `profiles/*/cordis.patch.yml`，修改后重启 profile 生效）：
 
 - **默认即用（无需任何参数）**：`/agent-teams <目标>` 或任意**软件交付/质量链类**目标触发组队时，队长建队一律默认 `create({profile:'agent-squad', approval:'automatic'})`——不要求用户输入 profile 名，显式 `--profile agent-squad` 传入等效。8 人标准模板：po-rex / architect-aria / impl-data / impl-canvas / impl-ui / tester-quinn / reviewer-luna / integrator-dep，均继承队长模型路由；DAG 由队长规划（profile 为 taskPlanning: captain——create 后按目标补任务图，成员首个 ready 任务才起会话）；规模按当前时间窗口预算 `edit_plan` 增删轨道（夜间大任务实现轨可 ×2~3）。
 - **例外（不套 8 人 roster）**：调研/审查类按「一角度一任务一负责人」扇出，队长手搭 roster——成员 executionPrompt 仍按下方映射挂相近人设（需求澄清→rex、审查评审→luna、验证→quinn）；用户明确指定其他组队形态时从其指定。
