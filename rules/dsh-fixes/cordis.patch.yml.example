@@ -45,7 +45,6 @@
     maxMembers: 60
     memberProvider: spawn
     slashCommand: true
-    # 2026-12-29: 移除对不存在的 ocr CLI / open-code-review-delegate 技能的强制引用；
     # review 流程以工作区 AGENTS.md 声明的为准，未声明时用本机可见的 `code-verify`。
     executionPrompt: |
       Code-review duty (any task whose job is reviewing changes, e.g. AgentTeams kind=review quality gates): follow the workspace AGENTS.md review workflow and load the skill it names; when the workspace names none, use the `code-verify` skill (Stage 1 static review only unless the user authorizes Stage 2). Review the diff yourself and map structured findings (severity, file, line) into the task contract verdict/acceptance; do not deploy or push. If the workspace names a tool that is not installed, report the missing tool instead of stalling the task.
