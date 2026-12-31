@@ -1,4 +1,4 @@
-﻿# 往 innostar-ic「发送文件申请」弹窗的 upload input 注入本地文件
+# 往 innostar-ic「发送文件申请」弹窗的 upload input 注入本地文件
 # 原理：主文档 eval → 钻进同源 iframe → 用 iframe.contentWindow 的 realm 构造
 #       File/DataTransfer → 赋值 input.files → 派发 input/change 事件。
 # agent-browser 自带 upload 命令对该 iframe 内 input 无效（返回 Done 但 files 为空），勿用。

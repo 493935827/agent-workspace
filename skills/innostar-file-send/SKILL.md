@@ -1,11 +1,11 @@
 ---
 name: innostar-file-send
-description: Automate the innostar-ic 文件收发 system at https://172.16.15.88 with agent-browser — log in with env-var credentials, submit 发送文件申请 (目标保护区默认开发网), download files from 我收到的 (never click 删除), and pack arbitrary resources to 7z offline archives (pack-to-dts merged — pip/npm/URL/本地目录/VSIX) then upload them to 开发网. Use when the user asks to send/transfer files via the innostar-ic system, log into 172.16.15.88, download from 我收到的, or says 打包到DTS/下到DTS/放到DTS/离线包/离线安装/打包传上去, DTS 收件箱自动收/固定取(dts-inbox/dts-take/dts-watch), or says 发布aws to export the agent-workspace offline package and distribute it to both 安全桌面 and 开发网.
+description: Automate the innostar-ic 文件收发 system at https://172.16.15.88 via direct HTTP (fast path) with agent-browser fallback — log in with env-var credentials, submit 发送文件申请 (目标保护区默认开发网), download files from 我收到的 (never click 删除), and pack arbitrary resources to 7z offline archives (pack-to-dts merged — pip/npm/URL/本地目录/VSIX) then upload them to 开发网. Use when the user asks to send/transfer files via the innostar-ic system, log into 172.16.15.88, download from 我收到的, or says 打包到DTS/下到DTS/放到DTS/离线包/离线安装/打包传上去, or says 发布aws to export the agent-workspace offline package and distribute it to both 安全桌面 and 开发网.
 ---
 
-# Innostar 文件收发 + 打包上传自动化（agent-browser）
+# Innostar 文件收发 + 打包上传自动化（直连 API 优先）
 
-用 agent-browser 驱动本机系统 Chrome，在 innostar-ic 内网文件系统完成三件事：
+优先用直连 HTTP 完成发送，agent-browser 仅作兜底与调试，在 innostar-ic 内网文件系统完成三件事：
 
 1. **发送**：登录 +「发送文件申请」提交（**默认双区：安全桌面 + 开发网各一 TICKET**，2026-11-24 用户规则；仅当用户明确点名单区/其他接收人才减改）
 2. **接收**：从「我收到的」列表下载文件/文件夹（服务端打 zip），**绝不触碰删除按钮**
@@ -15,7 +15,8 @@ description: Automate the innostar-ic 文件收发 system at https://172.16.15.8
 
 ## 前提
 
-- `agent-browser` 全局可用（`npm i -g agent-browser`，官方源超时可加 `--registry=https://registry.npmmirror.com`）；本机装有系统版 Chrome（agent-browser 自动发现，无需 `agent-browser install`）
+- Node.js 18+（快路径；本机 `node` 可用）
+- `agent-browser` 全局可用（仅浏览器兜底需要；`npm i -g agent-browser`，官方源超时可加 `--registry=https://registry.npmmirror.com`）；本机装有系统版 Chrome（agent-browser 自动发现，无需 `agent-browser install`）
 - 用户级环境变量已配好凭据（凭据永不进命令行/脚本/历史）：
 
   ```powershell
@@ -27,31 +28,29 @@ description: Automate the innostar-ic 文件收发 system at https://172.16.15.8
 
 ## 发送流程（摘要）
 
-**首选 = 一键脚本 `scripts/send-file.ps1`（2026-11-25 实测：小文件双区 15.4s；64MB 级约 40s，瓶颈是内网上传 3–5MB/s）**：
+**首选 = 直连 HTTP `scripts/send-fast.mjs`**（无浏览器、无固定 sleep；会话缓存在 `%LOCALAPPDATA%\innostar-file-send\session.json`，约 50 分钟有效；过期自动用环境变量重新登录）：
+
+```powershell
+node <skill目录>\scripts\send-fast.mjs --file "D:\path\to\file.exe" [--description "描述"] [--zones 安全桌面,开发网]
+```
+
+- 默认双区各一 TICKET，两区并行；工单号取自 `op=fin` 返回的 `result`（权威值，不再用正则从多个 id 字段里抓），随后用 `ticket/detail` 校验票号、文件名/大小和目标区
+- 实测（2026-12-28）：热缓存小文件单区约 0.7s、双区约 0.9s（含 detail 校验）；冷登录单区约 2.1s；9MB 单区约 1.4–2.2s。小文件比旧浏览器路径快约 15–30x；**100x 不可达**，每次发送至少需要 `pre → do → upload → fin` 四段串行请求，大文件仍受内网 3–5MB/s 限制
+- 默认已校验 ticket detail；`--verify` 额外查「我发送的」列表（列表索引滞后，可能等数秒，安全桌面更久），`--check-ticket <id>` 可单独按 detail 核对。`--json` 输出结构化结果，`--debug` 打印每阶段耗时
+- 上传按 8MB 分块发送，`Content-Range` 连续；改分块逻辑后至少用 >8MB 文件实测
+- 失败时先看 stderr；会话失效或报错时删 `%LOCALAPPDATA%\innostar-file-send\session.json` 再重跑（会自动重新登录）
+
+**兜底 = 浏览器脚本 `scripts/send-file.ps1`**（直连脚本失败或需要人工确认页面元素时用；实测当前环境小文件双区 27.5s，历史记录 15.4s）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File <skill目录>\scripts\send-file.ps1 -File "D:\path\to\file.exe" [-Description "描述"] [-Zones 安全桌面,开发网]
 ```
 
-- 默认双区各一 TICKET；自动登录恢复、自动起/停 CORS 服务、XHR 补丁捕获 ticket/submit 响应拿工单号（全程免刷新）
-- 脚本报出的工单号**要和「我发送的」列表核对一次**（双区两单应为相邻号；响应里其它 id 字段曾致误抓，实测脚本报 14213 而列表真号 14385/14386）
-- **agent 调用姿势（重要）**：分离启动 + 日志轮询（`Start-Process -RedirectStandardOutput out.log ... -PassThru` 后轮询日志出现 `TOTAL`），**不要在工具会话里管道捕获嵌套 powershell 的输出**——孙进程（agent-browser/node）继承 stdout 句柄不释放，`| Out-String` 会永久挂死（实测两次 240s 超时无输出）；`-ArgumentList` 里带空格的参数必须显式加引号，否则碎片会串位绑进 `-Zones`
-- **改脚本前必读**：PS5.1 下 `$ErrorActionPreference='Stop'` 会被 agent-browser 的 stderr 噪声（`[agent-browser] launched browser` 等）炸掉或挂住 → 保持 EAP=Continue + 显式校验；agent-browser eval 对返回值再 JSON 编码一层（引号变 `\"`）→ 断言一律用无引号纯字符串协议（`ses=true` / `armed=true` / `modal=false up=false` / `id:14361`）
+- 该路径工单号**仍需和「我发送的」列表核对一次**；响应里其它 id 字段曾致误抓（实测脚本报 14213 而列表真号 14385/14386）
+- **agent 调用姿势**：分离启动 + 日志轮询（`Start-Process -RedirectStandardOutput out.log ... -PassThru` 后轮询日志出现 `TOTAL`）；不要在工具会话里管道捕获嵌套 powershell 的输出（孙进程继承 stdout 句柄不释放，`| Out-String` 会永久挂死）
+- 浏览器脚本保持在 PS5.1 下 `EAP=Continue` + 显式校验；`agent-browser eval` 返回值会被再 JSON 编码一层，断言用无引号纯字符串协议（`ses=true` / `armed=true` / `modal=false up=false`）
 
-**手动 eval 路径**（调试/脚本失效时用）= 全程主文档 eval 钻同源 iframe（2026-11-24 实测 TICKET 14336，完整模板见 [flow.md §9](references/flow.md)）。不要整页 `snapshot -i`——它会 dump 整个列表表格（几十 KB），是流程最大耗时源；refs/键盘路径仅作 fallback。
-
-1. **启动 + 登录**（幂等；会话丢失也用它恢复。脚本先 `close` 再带证书放行参数启动，登录页在主文档，用 CSS 选择器）：
-
-   ```powershell
-   & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File <skill目录>/scripts/login.ps1
-   ```
-
-   脚本为 UTF-8 BOM，Windows PowerShell 5.1 与 pwsh 7 均可执行（含中文字符串，勿转存为无 BOM）。登录后通常直接落在 `#/zxfile`；若不在再执行下一步跳转。
-
-2. **打开弹窗**：eval 按 innerText 找「发送文件申请」按钮 native click（React 有效），700ms 后回读 `.ant-modal` 存在性。**进入文件页**若需要：`agent-browser open https://172.16.15.88/#/zxfile`
-3. **目标保护区 → 开发网**：eval 派发 `mousedown/mouseup/click` 展开 Ant Select → 点 `title==='开发网'` 的 option → 回读三个 select 值确认；期望 `["目标保护区=开发网","审批流程=终端区-开发网","文件来源=本地文件"]`。接收用户默认当前账号
-4. **注入文件**：≤1MB 可用 inject-upload.ps1（base64 argv 上限 ~30K 字符）；更大**直接** serve-cors.py + 页面 fetch 注入（67MB 实测约 3 秒，不要先试直注入浪费时间）。**注入目标是页面级 `input.upload-input`，不在 `.ant-modal` 内**；回读 `submitDisabled:false` 即按钮已亮
-5. **描述 + 提交**：React 受控 textarea 用原生 setter + input 事件填描述 → eval 点「上传提交」→ **每 6s 轮询「弹窗关闭 + 无『上传中』字样」直至完成（绝不马上 reload——提前刷新会掐断在途 upload-file-aj 分块，工单永不入列）** → 完成后 reload 一次读「我发送的」顶部行拿申请号
+**手动 eval 路径**（仅调试/脚本失效时用）和浏览器兜底步骤见 [flow.md §9](references/flow.md)。不要整页 `snapshot -i`——它会 dump 整个列表表格（几十 KB），是流程最大耗时源。
 
 ## 接收下载流程（摘要，实测 2026-11-12）
 
@@ -79,18 +78,14 @@ python <skill目录>/scripts/pack/pack-vsix.py --extensions "ms-python.python" -
 
 ## 打包 → 上传管线（默认双区）
 
-用户说「打包传上去 / 打包到开发网 / 下到 DTS」时：`pack-*.py` 出包 → 走上面发送流程，**默认双区：安全桌面 + 开发网各一 TICKET，都要报给用户**（2026-11-24 用户规则，与发布aws一致）；接收用户默认当前账号；仅当用户明确点名单区或其他接收人才减改。安全桌面区工单入列滞后 5–7 分钟，别因列表暂无新行而重发。
+用户说「打包传上去 / 打包到开发网 / 下到 DTS」时：`pack-*.py` 出包 → `send-fast.mjs` 发送，**默认双区：安全桌面 + 开发网各一 TICKET，都要报给用户**（2026-11-24 用户规则，与发布aws一致）；接收用户默认当前账号；仅当用户明确点名单区或其他接收人才减改。安全桌面区工单入列滞后 5–7 分钟，别因列表暂无新行而重发。
 
 ## 发布 agent-workspace（触发词「发布aws」）
 
 用户说「发布aws / 发布 agent-workspace 版本」时，**先 export、再分发**，顺序固定。**agent-workspace 离线包默认双区（安全桌面 + 开发网）各一 TICKET——用户说「传一份 / 传到 dts」也不减区，仅当明确点名只发某区才单区**（2026-11-18 用户规则）：
 
 1. **先 export 出包**：`agentctl export`（可选 `--with-wheels`/`--with-npm`）重打 agent-workspace 离线包，默认产物 `dist/agent-workspace-v<版本>-offline.zip`（自动排除 .env/local.yaml 机密、生成清单与 SHA-256 校验）。先看 dist/ 实际产物名与时间戳，必要时 `--dry-run` 预演。
-2. **再双区分发**：对导出的 zip 连走两遍「发送流程」，**两个区各一个 TICKET，都要报给用户**：
-   - 目标保护区=**安全桌面**：下拉默认项，`focus` → `ArrowDown` 展开 → 直接 `Enter`
-   - 目标保护区=**开发网**：展开后 `ArrowDown` 一次再 `Enter`
-   - 描述注明「agent-workspace 离线包 <版本/commit>」
-   - 包体 7 MB 级超出 inject-upload 命令行上限（~30K 字符）→ 直接走 serve-cors.py + 页面 fetch 注入分支（见发送流程第 5 步），不要先试直注入浪费时间
+2. **再双区分发**：用 `send-fast.mjs` 对导出的 zip 一次发双区，**两个区各一个 TICKET，都要报给用户**；描述注明「agent-workspace 离线包 <版本/commit>」。包体 7 MB 级直接走快路径的 8MB 分块上传，不再受浏览器注入 argv 上限限制。
 
 ## DTS 收件箱自动收 / 固定取（dts-*.ps1，2026-12-29）
 
@@ -109,12 +104,11 @@ python <skill目录>/scripts/pack/pack-vsix.py --extensions "ms-python.python" -
 
 ## 硬性坑位（实测结论）
 
-- **iframe 边界**：`eval` 和 CSS 选择器只作用于主文档；只有 `@ref` 穿透 iframe。操作 iframe 内元素一律先 `snapshot -i` 拿 ref。
-- **Ant Select 点击遮挡**：combobox 值文本和下拉选项的内层元素都会盖住点击点，click 被拒；一律 `focus` + 方向键 + `Enter`。
-- **文件注入**：借主文档 eval 钻进同源 iframe，用 `iframe.contentWindow` 的 realm 构造 `File`/`DataTransfer` 再赋值（脚本已封装）；change 派发后应用会立刻清空 input（设计如此），以列表 UI 为准判断成败。
-- **eval 的 JS 不写双引号**：经 PowerShell→exe 传参会（间歇性）被剥掉，属性匹配一律 `.find(el => el.title === '...')`。
-- **同名去重**：弹窗按文件名去重，重复注入同名文件报「已存在，请勿重复上传」；换文件名或先删列表行（行尾垃圾桶图标）。
-- **证书**：站点自签证书；`--ignore-https-errors` 只在浏览器启动时生效，切换参数前先 `agent-browser close`。
-- **守护进程**：headless 默认 1 小时空闲自动退出，过期后任何命令都会失败，重跑 login.ps1 即可；需人工介入时加 `--headed`。
+- **不要为提速加 sleep/轮询**：快路径的延迟下限是服务端四段串行 API；加固定等待只会变慢。
+- **会话缓存敏感**：`%LOCALAPPDATA%\innostar-file-send\session.json` 含登录 token，不要提交/外传；删除它即可强制重新登录。
+- **账号域名**：`INNOSTAR_IC_USER` 可带域（`innostar-ic.<user>`）或不带（当前 Windows 用户）；不带时用 `INNOSTAR_IC_DOMAIN`，默认 `innostar-ic`。密码只从环境变量读取，不落盘。
+- **工单号**：直连路径以 `op=fin` 返回的 `result` 为准，不要再用响应中其它 id 正则抓。
+- **大文件**：8MB 分块、`Content-Range` 必须连续；超过 8MB 的改动至少用真实大文件走通一次。
+- **浏览器兜底**：iframe 边界、Ant Select 遮挡、同名去重、自签证书、agent-browser 会话过期、手动 eval 双引号问题等约束见 [flow.md](references/flow.md)；只在快路径失败时处理。
 
 逐条命令、实测 ref 示例与排错表见 [references/flow.md](references/flow.md)。

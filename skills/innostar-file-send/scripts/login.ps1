@@ -1,4 +1,4 @@
-﻿# Innostar 文件收发 - agent-browser 登录脚本
+# Innostar 文件收发 - agent-browser 登录脚本
 # 凭据取自用户级环境变量 INNOSTAR_IC_USER / INNOSTAR_IC_PASS（含注册表回退），不落命令行明文
 param(
     [string]$BaseUrl = 'https://172.16.15.88'

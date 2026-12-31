@@ -10,7 +10,7 @@ npm install -g agent-browser --registry=https://registry.npmmirror.com
 agent-browser --version          # 实测 v0.42.0
 
 # 凭据环境变量（用户级，注册表明文存储，防的是命令行/脚本/历史散落）
-[Environment]::SetEnvironmentVariable('INNOSTAR_IC_USER','E0465','User')
+[Environment]::SetEnvironmentVariable('INNOSTAR_IC_USER',$env:USERNAME,'User')
 [Environment]::SetEnvironmentVariable('INNOSTAR_IC_PASS','<密码>','User')
 ```
 
@@ -137,13 +137,17 @@ icon.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, 
 - **文件夹行**：POST `/zxfile/api/v2.1/repos/<repo>/zip-task/` → 轮询 `query-zip-progress/?token=...` → GET `/zxfile/fs/zip/<uuid>`；落盘名为时间戳 `yyyyMMddHHmmss.zip`（**不是**文件夹名），zip 内带 `<文件夹名>/` 前缀。
 - eval 的 JS 里不要写双引号（经 PowerShell→exe 传参会被剥掉），属性匹配一律 `.find(el => el.title === '...')`。
 
-## 9. 快速路径（eval 直驱，2026-11-24 实测 TICKET 14336）
+## 9. 浏览器兜底路径（eval 直驱，2026-11-24 实测 TICKET 14336）
 
-**一键脚本（首选）**：`scripts/send-file.ps1 -File <路径> [-Description 描述] [-Zones 安全桌面,开发网]`
-——2026-11-25 实测小文件双区 **15.4s**（14382/14383），含登录恢复、CORS 服务生命周期、
+发送首选已是直连 HTTP 的 `scripts/send-fast.mjs`（见 §10）。本节只在快路径失败、需要人工确认
+页面元素或调试 UI 时使用。**兜底脚本**：`scripts/send-file.ps1 -File <路径> [-Description 描述] [-Zones 安全桌面,开发网]`
+——2026-11-25 实测小文件双区 **15.4s**（14382/14383），2026-12-28 当前环境实测 **27.5s**，含登录恢复、CORS 服务生命周期、
 XHR 补丁捕获工单号（免刷新）。注意 agent 侧调用姿势：分离启动+日志轮询，勿管道捕获
 嵌套 powershell 输出（孙进程句柄继承会挂死）；脚本断言用无引号纯字符串协议（eval 返回值
-会被 agent-browser 再 JSON 编码一层，带引号的匹配必炸）。以下 S1–S4 为手动等价路径（调试用）。
+会被 agent-browser 再 JSON 编码一层，带引号的匹配必炸）。PS5.1 下保持 `$ErrorActionPreference='Continue'`
+并显式校验，`Stop` 会被 agent-browser 的 stderr 噪声炸掉或挂住。若 `Start-Process` 因
+`NO_PROXY`/`no_proxy` 重复键报错，改用 Python `subprocess` 重定向到日志文件，或先清理当前
+进程的重复环境变量。以下 S1–S4 为手动等价路径（调试用）。
 
 整页 `snapshot -i` 会 dump 整个「我发送的」列表（几十行 × 8 列 refs，几十 KB），是流程最大耗时源。
 同源 iframe 可从主文档 eval 钻入（`document.querySelector('iframe').contentDocument`），
@@ -206,6 +210,36 @@ agent-browser eval "var d=document.querySelector('iframe').contentDocument;var t
 → S3 重新注入（弹窗列表按区独立，同名文件跨区不冲突）→ S4 描述标注区名便于区分。
 同区同名文件的重发不与旧单去重：若上一单因提前 reload 被掐断（列表查无此单），
 直接重发一单新号即可，被掐断的幽灵单不会入列。
+
+## 10. 直连 API 快路径（2026-12-28）
+
+`scripts/send-fast.mjs` 不启动浏览器，直接调用站点 API；会话缓存在
+`%LOCALAPPDATA%\innostar-file-send\session.json`（约 50 分钟有效）。删掉该文件即可强制重新登录。
+登录用环境变量 `INNOSTAR_IC_USER` / `INNOSTAR_IC_PASS`；账号不带域时用
+`INNOSTAR_IC_DOMAIN`（默认 `innostar-ic`）。
+
+服务端调用顺序：
+
+1. `GET /gapi/publickey` → `POST /gapi/synckey`（生成随机 `sessionKey`，RSA PKCS#1 v1.5 加密成
+   `enkey`）→ `POST /gapi/login`（用户名/密码各用 AES `PONG` 加密）→
+   `GET /zxfile/accounts/isptlogin/?isp-token=<token>&schema=...` → `GET /zxfile/` 取 `sfcsrftoken`。
+2. 用 `sessionKey` 做 AES-256-CBC（CryptoJS/OpenSSL `Salted__` 格式）请求体字段加密；签名串是
+   `小写 method\n去掉 /gapi 或 /zxfile 前缀的 path\nJSON body\n`，取 md5 后写成
+   `key=<md5>&r=<random>&t=<timestamp>` 再 AES 加密，请求头 `sign` 带密文、`md5data` 带时间戳。
+   `/gapi` 用毫秒时间戳，`/zxfile` 用秒；`isp-token`、`isp-token-enkey`、`X-CSRFToken` 均需带齐。
+3. 保护区映射取 `POST /gapi/api/ticket/chain`：终端区源区 10，安全桌面=12（chain 2），
+   开发网=13（chain 3）。发送每区依次：
+   `POST /zxfile/ticket/submit/ {op:'pre'}` → 拿 `repo_id`/`ticket_uuid`；
+   `{op:'do', repo_id}` → 拿 `upload_link`；
+   `POST <upload_link>?ret-json=1`，请求头带 `Content-Range: bytes start-end/total`、
+   `Content-Disposition: attachment; filename="..."`、`Isp-Token`，文件按 8MB 分块；
+   `{op:'fin', repo_id, ticket_uuid, msg:{...}}` → `result` 即工单号。
+4. `fin` 的 `result` 是权威工单号，不再从响应其它 id 正则抓。脚本默认再调
+   `POST /gapi/api/ticket/detail`（`ticket_id` + `role:'standard'` + `source:'own-ticket'`）
+   校验票号、文件名/大小和目标区。`--verify` 额外查列表，但列表索引有 1–2s 以上滞后，
+   安全桌面可能滞后数分钟；`--check-ticket <id>` 可单独按 detail 核对。
+
+改脚本后至少验证：热缓存小文件单区/双区、冷登录（删除 session.json）、>8MB 文件分块。
 
 ## 排错表
 

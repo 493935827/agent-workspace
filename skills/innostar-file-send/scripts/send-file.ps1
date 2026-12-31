@@ -1,4 +1,4 @@
-﻿# innostar 文件收发一键双区发送（send-file.ps1）
+# innostar 文件收发一键双区发送（send-file.ps1）
 # 用法:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File send-file.ps1 -File "D:\path\to\file.exe" [-Description "描述"] [-Zones 安全桌面,开发网] [-Port 18731]
 # 默认双区（安全桌面 + 开发网）各一 TICKET，接收用户默认当前账号。
@@ -142,7 +142,13 @@ if (-not (Ensure-Session)) { throw 'cannot establish session' }
 $serverProc = $null
 if (-not (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
     $serverProc = Start-Process -FilePath 'python' -ArgumentList @('"' + (Join-Path $PSScriptRoot 'serve-cors.py') + '"', '"' + $fileDir + '"', "$Port") -WindowStyle Hidden -PassThru
-    Start-Sleep -Milliseconds 800
+    # 等端口真正 LISTEN 后再注入：固定 800ms sleep 在 python 冷启动慢时会让页面 fetch 失败（2026-12-28 实测踩过）
+    $listening = $false
+    for ($w = 0; $w -lt 50; $w++) {
+        Start-Sleep -Milliseconds 200
+        if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { $listening = $true; break }
+    }
+    if (-not $listening) { throw "cors server failed to listen on port $Port" }
     Write-Output ('STEP cors-server @ {0:n1}s' -f $sw.Elapsed.TotalSeconds)
 }
 
