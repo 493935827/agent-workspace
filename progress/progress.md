@@ -1,6 +1,6 @@
 # 项目进度
 
-最后更新：2026-12-31 11:35（Asia/Shanghai）
+最后更新：2026-12-31 13:16（Asia/Shanghai）
 
 ## 当前概况
 
@@ -18,14 +18,15 @@
 - 个人仓库本地克隆（D:\App）：clash-speed-watch 与 mouse-copy-paste-windows 收录进 zoxide 种子；两者均与远程一致（clash-speed-watch 推送至 `8b1c918`，2026-11-05 rules 启用 innostar-direct + 团队归档入库；mouse-copy-paste-windows `f022f02`）；GH 其余仓库无本地克隆。
 - 工程收录：CloudMusic_R（网易云 orpheus 逆向分析工作区）整体入库 `projects/cloudmusic-r` 并已推送（`d95800a`）；cookies_copy.db、webdb_copy.dat（106 MiB 超 GitHub 100 MiB 限制）与 .venv 按仓库铁律/平台限制留在本地不入库，详见子树 .gitignore。
 - Git 推送排查（2026-10-22，已完成）：系统级安全组件按第二参数精确匹配拦截 `git push`（PS 原生注入 argv，Python/cmd/bash/node 取消），非 DSH/agentctl/Git 问题，Git 2.55 安装完整；全路径变通 `git -c alias.push= push …` 已实测并写入 git-delivery 技能；待用户终端验证是否同受影响、离线包（dist/，2026-11-06 重打钉 `f113920`，旧 `da09a49` 包留存）搬运内网；细节见[归档](handoff-20261022-153940-git-push-audit.md)。
-- DTS 收件箱自动收/固定取（2026-12-29，本会话）：innostar-file-send 新增 `scripts/dts-proto.ps1`/`dts-inbox-lib.ps1`/`dts-inbox.ps1`/`dts-take.ps1`/`dts-list.ps1`/`dts-watch.ps1`/`dts-setup.ps1` 与 `references/dts-inbox.md`；常驻监听（推送 WS 事件驱动 + 30 分钟兜底轮询，非管理员改走 Startup VBS 隐藏自启）已在线（PID 9936），首次基线 20 条已见；临时目录 `C:\Users\E0465\dts-inbox`、状态/日志 `dts-inbox-state.json` / `dts-inbox.log`；落盘 24h 未取自动删除；测试记录与未验证边界见 skill 文档；2026-12-30 新增单文件收件箱页面 `C:\Users\E0465\dts-inbox.html`（`dts-html-lib.ps1`/`dts-html.ps1`，检查/取件后自动重写、60 秒自动刷新，headless Chrome 渲染验证通过）；2026-12-30 新增本地 Web 控制台 `dts-server.ps1`（http://127.0.0.1:18790/：页面取件/传文件/立即检查/打开文件夹；纯 HTTP 发件 `dts-send-lib.ps1` 实测工单 15182/15184/15185/15186/15188，0 字节上传已修），登录自启加 `DTS-Inbox-Server.vbs`，监听兜底轮询 30 分钟→2 分钟（新收件不保证推送）。改动停工作树未提交。2026-12-30 发布准备：沙箱（QUAN）并入本行 DTS 套件与 serial-debug 本地定制（bringup 调试桥/发布、沉浸模式/宏录制/历史缓存/透明边框等本地改动及测试），清理 %SystemDrive% 残留，VERSION 0.1.8→0.1.9，待 commit + export。2026-12-31 按只读比对方案归并内网 v0.1.9 离线包进本机工作区：取 zip 新增 47 + 更新 15 个文件（serial-debug + innostar-file-send），保留本机 13 个差异文件（agentctl stack/交付定制/tdd/teach/dsh-fixes/notereplica；agent-console-inject 等），VERSION=0.1.9。
+- DTS 收件箱与 v0.1.9 合并：innostar-file-send 的 dts-*.ps1 套件（自动收件/固定取件/本地 Web 控制台）随内网 v0.1.9 离线包归并进 `skills/innostar-file-send`（`cc77754`），本机尚未运行 dts-setup.ps1 启用监听；归并细节与保留本机文件清单见 [v0.1.9 离线包归并交接](handoff-20261231-131600-merge-v019-offline.md)。
 - 阻塞：仍缺 AndeSight 5.3.1（走公司批准渠道）。
-- 下一步：按用户新需求推进；各环境 update 后刷新启用计数；CLI-Anything 待指定目标软件后实战（cli-hub 装现成 CLI 或生成器造 harness）。
+- 下一步：v0.1.9 归并提交（9c40116/cc77754）推送 origin/master 并核对远端；按用户新需求推进；补装 AndeSight v532 与 die-bringup 后复跑 bringup 测试；CLI-Anything 待指定目标软件后实战。
 
 ## 对话归档
 
 | 日期 / 对话 | 完成内容 | 交接 |
 | --- | --- | --- |
+| 2026-12-31 / v0.1.9 离线包归并（`session-5864def1-ac22-41c2-ae88-947c54fb8a0f`） | 内网 v0.1.9 离线包只读比对后归并：取新增 47 + 更新 15 文件、保留本机 13 个差异文件；全量 261 passed/1 skipped；serial-debug 目标测试通过（3 个 bringup 用例缺 AndeSight/die-bringup 环境失败）；提交 9c40116、cc77754 | [v0.1.9 离线包归并](handoff-20261231-131600-merge-v019-offline.md) |
 | 2026-11-03 / skill-audit 收尾与 review 修复合入（本对话） | skill-audit P1/P2 修复（0444c69）与 8 技能下架推送 GitHub；agentctl workspace-review 修复按组提交并调和 merge 语义（`resources.*.version` 显式 null 解锁例外），全量测试 180 绿、configs 零污染；.agent-teams 运行记录与 3 个 agents 独有技能（cli-anything/cli-hub-meta-skill/hallmark）入库 | [skill-audit 修复日志](../skill-audit/fix-log.md) · [catalog-map](../skill-audit/catalog-map.md) |
 | 2026-10-26 / XERJ 本地搜索引擎装机与实测（session ID 不可见） | v1.0.0-rc.99 经镜像下载并 SHA-256 校验安装、入 PATH；8081 被 McAfee 占用改 9202；实测 autoindex/def/BM25/语义/混合/batch/MCP(22 工具)/hub lz4 全通（默认语义 embedder 为离线词法，弱）；上游克隆 projects/xerj 本地同步（.gitignore 不入库）；MCP 接入 dsh 未做待用户决策 | [XERJ 装机与实测](handoff-20261026-162219-xerj-install.md) |
 | 2026-10-22 / CloudMusic_R 工程收录 agent-workspace（`session-e5c1492fa74d`） | 全工程 1401 文件约 130MB 原样入库 projects/cloudmusic-r 并推送 `d95800a`；cookies/webdb/venv 三类按铁律与 GitHub 100MiB 限制本地保留；离线包体积影响待决策 | [CloudMusic_R 工程收录](handoff-20261022-172837-cloudmusic-r-ingest.md) |
