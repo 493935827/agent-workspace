@@ -1,5 +1,6 @@
 """Shared physical port owner and its local raw/control TCP transports."""
 import base64
+import contextlib
 from collections import OrderedDict, deque
 from datetime import datetime
 import math
@@ -37,7 +38,11 @@ AUTO_BAUD_DEFAULTS = dict(enabled=False, active=False, bauds=DEFAULT_BAUDS,
 # healthy-looking status (the 2026-10-23 silent RX death). The scan therefore
 # waits for the reader to park (READER_PAUSE_TIMEOUT), and the maintenance
 # watchdog stops the whole bridge when the reader stops making progress
-# (READER_STALL_SECONDS) instead of leaving it half-alive.
+# (READER_STALL_SECONDS) instead of leaving it half-alive. The same handshake
+# guards every device close/swap (2026-10-27): close() tears the OVERLAPPED
+# down while a concurrent read() still references it, and that surfaces as
+# TypeError/AttributeError instead of SerialException — which the reader's
+# except tuple must still catch, or one raced close kills the whole bridge.
 READER_PAUSE_TIMEOUT = 1.5
 READER_STALL_SECONDS = 5.0
 
@@ -92,6 +97,8 @@ class SerialService:
         self.auto_baud_state = dict(last_reason=None, last_change=None, cooldown_until=0.0)
         self.scan_requested = None
         self.scan_active = False
+        self.reader_hold = False
+        self._reader_thread = None
         self._scan_wakeup = threading.Event()
         self.scan_abort = threading.Event()
         self._suspect_window = deque()
@@ -126,6 +133,7 @@ class SerialService:
         with self.lock:
             self.threads.add(thread)
         thread.start()
+        return thread
 
     def _panic(self, message):
         """Stop the whole bridge loudly instead of leaving it half-alive."""
@@ -189,7 +197,7 @@ class SerialService:
             self._thread(self._accept, self.listeners[0], self._raw)
             self._thread(self._accept, self.listeners[1], self._control)
             self._thread(self._writer)
-            self._thread(self._reader)
+            self._reader_thread = self._thread(self._reader)
             self._thread(self._maintenance)
             self._thread(self._logger)
             self._thread(self._auto_baud_loop)
@@ -207,8 +215,9 @@ class SerialService:
             for sock in list(self.connections):
                 close_socket(sock)
             if self.device:
-                self.device.close()
-                self.device = None
+                with self._parked_reader():
+                    self.device.close()
+                    self.device = None
             threads = list(self.threads)
         for thread in threads:
             if thread is not threading.current_thread():
@@ -479,7 +488,10 @@ class SerialService:
                         job['cancel'].wait(job['chardelay'])
                 else:
                     job['state'] = 'written'
-            except (OSError, serial.SerialException) as exc:
+            except (OSError, serial.SerialException, TypeError, AttributeError) as exc:
+                # TypeError/AttributeError: pyserial win32 can raise these
+                # (instead of SerialException) when a raced close() already
+                # tore down the OVERLAPPED write() still references.
                 job['state'] = 'unknown'
                 job['error'] = str(exc)
                 self._disconnect(device, exc)
@@ -531,6 +543,42 @@ class SerialService:
                 if remaining <= 0:
                     raise ActionError('busy', 'Baud scan did not stop; control has NOT been returned')
                 self.changed.wait(remaining)
+
+    @contextlib.contextmanager
+    def _parked_reader(self):
+        """Hold the reader out of device.read() while the caller closes or
+        swaps the device.
+
+        pyserial win32 close() tears down the OVERLAPPED structs a concurrent
+        read() still references; that race surfaces as TypeError/AttributeError
+        instead of SerialException and (2026-10-27) used to kill the reader and
+        with it the whole bridge. Callers hold self.lock; the wait releases it
+        (Condition.wait on an RLock), so the reader can still drain and forward
+        what it already read before parking. A wedged reader times out after
+        READER_PAUSE_TIMEOUT and the caller closes anyway — the reader's except
+        tuple then degrades that to a reconnect instead of a crash. The hold
+        stays on until the caller leaves the with-block, so the reader cannot
+        re-enter device.read() on the doomed device between park and close."""
+        if threading.current_thread() is self._reader_thread:
+            # The reader itself is calling (its own read failed): it is by
+            # definition outside device.read(), and no other thread reads.
+            yield True
+            return
+        self.reader_hold = True
+        try:
+            deadline = time.monotonic() + READER_PAUSE_TIMEOUT
+            while not self._reader_parked.is_set():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    yield False  # wedged reader: close anyway, except tuple saves us
+                    return
+                # Poll-capped wait: a park that happened just before we started
+                # waiting has nobody left to notify us, and 100 ms is far under
+                # READER_PAUSE_TIMEOUT.
+                self.changed.wait(min(remaining, .1))
+            yield True
+        finally:
+            self.reader_hold = False
 
     def _revoke(self):
         self._abort_scan_and_wait()
@@ -606,8 +654,9 @@ class SerialService:
                 if action in ('serial.configure', 'serial.baud') and self.device:
                     raise ActionError('invalid_input', 'Use serial.open to switch ports')
                 if self.device:
-                    self.device.close()
-                    self.device = None
+                    with self._parked_reader():
+                        self.device.close()
+                        self.device = None
                 if action in ('serial.open', 'serial.reconnect'):
                     if not config['port']:
                         raise ActionError('invalid_input', 'A port is required')
@@ -644,7 +693,8 @@ class SerialService:
             self._cancel_jobs()
             if self.active:
                 self.transition = 'revoking'
-            device.close()
+            with self._parked_reader():
+                device.close()
             # Drain already received data before EOF, preserving the old raw behavior.
             for outgoing in self.raw_clients.values():
                 try:
@@ -955,47 +1005,64 @@ class SerialService:
                 self._emit('state', state=self.status())
 
     def _reader(self):
-        while not self.stop.is_set():
-            self._reader_beat = time.monotonic()
-            device = self.device
-            if device is None:
-                self._reader_parked.set()
-                self.stop.wait(.05)
-                continue
-            if self.scan_active:
-                # The baud scan owns the device (and its read buffer) right
-                # now. Park OUTSIDE device.read and say so: pyserial win32
-                # read() shares one OVERLAPPED per Serial object, so a scan
-                # read that overlaps this thread's read can wedge both
-                # forever. The scan waits for _reader_parked first.
-                self._reader_parked.set()
-                self.stop.wait(.02)
-                continue
-            self._reader_parked.clear()
-            if self.scan_active:  # re-check after clearing: a scan may have started
-                self._reader_parked.set()
-                continue
-            try:
-                data = device.read(4096)
-            except (OSError, serial.SerialException) as exc:
-                self._disconnect(device, exc)
-                continue
-            if data:
-                with self.lock:
-                    if device is not self.device:
-                        continue
-                    self.rx_bytes_total += len(data)
-                    self.last_rx_timestamp = time.time()
-                    self._emit('rx', data=base64.b64encode(data).decode())
-                    self._auto_baud_feed(data, time.monotonic())
-                    if self.log_path:
-                        try:
-                            if self.log_error:
-                                raise queue.Full()
-                            self.log_queue.put_nowait(data)
-                        except queue.Full:
-                            self.log_dropped += len(data)
-                    self._broadcast_raw(data)
+        try:
+            while not self.stop.is_set():
+                self._reader_beat = time.monotonic()
+                device = self.device
+                if device is None:
+                    self._reader_parked.set()
+                    self.stop.wait(.05)
+                    continue
+                if self.scan_active or self.reader_hold:
+                    # The baud scan or a closing path owns the device (and its
+                    # read buffer) right now. Park OUTSIDE device.read and say
+                    # so: pyserial win32 read() shares one OVERLAPPED per
+                    # Serial object, so a scan read that overlaps this
+                    # thread's read can wedge both forever (silent RX death),
+                    # and a close that lands mid-read tears the shared struct
+                    # down (the 2026-10-27 reader death). Both wait for
+                    # _reader_parked first.
+                    self._reader_parked.set()
+                    with self.lock:
+                        self.changed.notify_all()  # wake a _parked_reader waiter
+                    self.stop.wait(.02)
+                    continue
+                self._reader_parked.clear()
+                if self.scan_active or self.reader_hold:  # re-check after clearing
+                    self._reader_parked.set()
+                    continue
+                try:
+                    data = device.read(4096)
+                except (OSError, serial.SerialException, TypeError, AttributeError) as exc:
+                    # TypeError/AttributeError are what pyserial win32 raises
+                    # (instead of SerialException) when a raced close() has
+                    # already torn down the OVERLAPPED this read() still
+                    # references — treat it as device loss, not a reader bug:
+                    # the maintenance reconnect restores the byte flow.
+                    self._disconnect(device, exc)
+                    continue
+                if data:
+                    with self.lock:
+                        if device is not self.device:
+                            continue
+                        self.rx_bytes_total += len(data)
+                        self.last_rx_timestamp = time.time()
+                        self._emit('rx', data=base64.b64encode(data).decode())
+                        self._auto_baud_feed(data, time.monotonic())
+                        if self.log_path:
+                            try:
+                                if self.log_error:
+                                    raise queue.Full()
+                                self.log_queue.put_nowait(data)
+                            except queue.Full:
+                                self.log_dropped += len(data)
+                        self._broadcast_raw(data)
+        finally:
+            # Never leave a _parked_reader waiter hanging on a dead or exiting
+            # reader: parking is a promise the reader keeps on exit as well.
+            self._reader_parked.set()
+            with self.lock:
+                self.changed.notify_all()
 
     def _raw_writer(self, sock, outgoing):
         try:

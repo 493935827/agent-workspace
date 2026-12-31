@@ -157,12 +157,69 @@ class OpenLogWorkbenchTests(unittest.TestCase):
     def test_load_caps_records_and_reports_remainder(self):
         window = self.make_window()
         path = self.write_log('many.log', ''.join(f'[2026-10-20 10:00:{i // 60:02d}.{i % 60:02d}] 行{i}\n' for i in range(30)))
-        with mock.patch('serial_gui_qt.RECORD_LIMIT', 10):
-            self.assertTrue(window.load_log_file(0, path))
-        # 截断后保留 10 条，SYS 摘要本身再顶掉最旧的一条：9 条 LOG + 1 条 SYS。
+        # 截断上限走会话选项 buffer_limit（设置页「屏幕缓冲」档位）。
+        window.options()['buffer_limit'] = 10
+        # 会话里已有记录时导入走内存拼接路径：超限丢弃，提示仅保留最近 N 条。
+        window.add_record(0, 'RX', '已有记录\n', datetime(2026, 10, 20, 9, 0, 0))
+        self.assertTrue(window.load_log_file(0, path))
+        # 截断后保留 10 条：溢出激活转存垫底，内存为 8 条 LOG + 转存提示 + 导入摘要。
         self.assertEqual(len(window.sessions[0]['records']), 10)
-        self.assertEqual([r['tag'] for r in window.sessions[0]['records']], ['LOG'] * 9 + ['SYS'])
-        self.assertIn('仅保留最近 10 条', self.sys_texts(window)[-1])
+        self.assertEqual([r['tag'] for r in window.sessions[0]['records']], ['LOG'] * 8 + ['SYS', 'SYS'])
+        self.assertTrue(any('仅保留最近 10 条' in t for t in self.sys_texts(window)))
+        self.assertTrue(any('转存' in t for t in self.sys_texts(window)))
+
+    def test_open_large_log_backs_history_and_load_older(self):
+        """超过档位的日志以原文件垫底：内存只留一窗，load_older 从文件滑入更早批次。"""
+        window = self.make_window()
+        path = self.write_log('many.log', ''.join(f'[2026-10-20 10:00:{i // 60:02d}.{i % 60:02d}] 行{i}\n' for i in range(30)))
+        window.options()['buffer_limit'] = 10
+        self.assertTrue(window.load_log_file(0, path))
+        recs = self.log_records(window)
+        # 内存一窗 = 最近 10 条；SYS 摘要再顶掉最旧一条 → 行21..行29。
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(21, 30)])
+        self.assertIn('滚动到顶部', self.sys_texts(window)[-1])
+        # 回滚一窗 [win-10, win)：行11..行20；再回滚：行1..行10；补齐首窗后 no-op。
+        self.assertTrue(window.load_older(0))
+        recs = self.log_records(window)
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(11, 21)])
+        self.assertTrue(window.load_older(0))
+        recs = self.log_records(window)
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(1, 11)])
+        self.assertTrue(window.load_older(0))
+        recs = self.log_records(window)
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(0, 10)])
+        self.assertFalse(window.load_older(0))
+        # 窗口始终不超过档位。
+        self.assertLessEqual(len(window.sessions[0]['records']), 10)
+
+    def test_open_large_log_load_newer_returns_to_recent(self):
+        """回滚后再下滚：load_newer 从垫底文件滑入更晚批次，直到回到最新一窗。"""
+        window = self.make_window()
+        path = self.write_log('many.log', ''.join(f'[2026-10-20 10:00:{i // 60:02d}.{i % 60:02d}] 行{i}\n' for i in range(30)))
+        window.options()['buffer_limit'] = 10
+        self.assertTrue(window.load_log_file(0, path))
+        self.assertTrue(window.load_older(0))
+        # 回到最新：窗口 = 行20..行29；再下滚已到头，no-op。
+        self.assertTrue(window.load_newer(0))
+        recs = self.log_records(window)
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(20, 30)])
+        self.assertFalse(window.load_newer(0))
+
+    def test_scrolling_edges_load_history_from_backing(self):
+        """滚动条到顶/到底自动从垫底文件滑窗：到顶加载更早，到底回到最新。"""
+        window = self.make_window()
+        path = self.write_log('many.log', ''.join(f'[2026-10-20 10:00:{i // 60:02d}.{i % 60:02d}] 行{i}\n' for i in range(40)))
+        window.options()['buffer_limit'] = 10
+        self.assertTrue(window.load_log_file(0, path))
+        bar = window.views[0].verticalScrollBar()
+        bar.setValue(bar.minimum())
+        recs = self.log_records(window)
+        # win=31（SYS 顶掉一条），到顶滑入 [21,31) = 行21..行30。
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(21, 31)])
+        bar.setValue(bar.maximum())
+        recs = self.log_records(window)
+        # 到底回到最后 10 条 = 行30..行39。
+        self.assertEqual([r['text'] for r in recs], [f'行{i}\n' for i in range(30, 40)])
 
     def test_load_does_not_touch_running_continuous_log(self):
         window = self.make_window()

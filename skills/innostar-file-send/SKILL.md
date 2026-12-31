@@ -1,6 +1,6 @@
 ---
 name: innostar-file-send
-description: Automate the innostar-ic 文件收发 system at https://172.16.15.88 with agent-browser — log in with env-var credentials, submit 发送文件申请 (目标保护区默认开发网), download files from 我收到的 (never click 删除), and pack arbitrary resources to 7z offline archives (pack-to-dts merged — pip/npm/URL/本地目录/VSIX) then upload them to 开发网. Use when the user asks to send/transfer files via the innostar-ic system, log into 172.16.15.88, download from 我收到的, or says 打包到DTS/下到DTS/放到DTS/离线包/离线安装/打包传上去, or says 发布aws to export the agent-workspace offline package and distribute it to both 安全桌面 and 开发网.
+description: Automate the innostar-ic 文件收发 system at https://172.16.15.88 with agent-browser — log in with env-var credentials, submit 发送文件申请 (目标保护区默认开发网), download files from 我收到的 (never click 删除), and pack arbitrary resources to 7z offline archives (pack-to-dts merged — pip/npm/URL/本地目录/VSIX) then upload them to 开发网. Use when the user asks to send/transfer files via the innostar-ic system, log into 172.16.15.88, download from 我收到的, or says 打包到DTS/下到DTS/放到DTS/离线包/离线安装/打包传上去, DTS 收件箱自动收/固定取(dts-inbox/dts-take/dts-watch), or says 发布aws to export the agent-workspace offline package and distribute it to both 安全桌面 and 开发网.
 ---
 
 # Innostar 文件收发 + 打包上传自动化（agent-browser）
@@ -91,6 +91,21 @@ python <skill目录>/scripts/pack/pack-vsix.py --extensions "ms-python.python" -
    - 目标保护区=**开发网**：展开后 `ArrowDown` 一次再 `Enter`
    - 描述注明「agent-workspace 离线包 <版本/commit>」
    - 包体 7 MB 级超出 inject-upload 命令行上限（~30K 字符）→ 直接走 serve-cors.py + 页面 fetch 注入分支（见发送流程第 5 步），不要先试直注入浪费时间
+
+## DTS 收件箱自动收 / 固定取（dts-*.ps1，2026-12-29）
+
+自动看 DTS「我收到的」有没有新东西：新条目先下载到临时文件夹，24 小时未取自动删除；取件走固定流程（用户指定路径移出）。
+
+- 脚本：`scripts/dts-inbox.ps1`（单次检查）、`dts-take.ps1`（固定取件）、`dts-list.ps1`（查待取）、`dts-watch.ps1`（常驻监听：推送 WS + 2 分钟兜底）、`dts-setup.ps1`（登录自启/启动，`-Uninstall` 卸载）、`dts-server.ps1`（本地 Web 控制台）、`dts-send-lib.ps1`（纯 HTTP 发件）；公共库 `dts-proto.ps1` / `dts-inbox-lib.ps1`。
+- 默认路径：临时文件夹 `C:\Users\E0465\dts-inbox`、状态 `C:\Users\E0465\dts-inbox-state.json`、日志 `C:\Users\E0465\dts-inbox.log`。首次运行只建基线（既有条目标已见、不下载）；之后新条目自动下载（重名加 `__t<工单号>` 后缀），满 24h 未取自动删文件并标 expired；服务端「我收到的」不动（永不点删除）。
+- 取件（用户说「取 dts 到 <路径>」时跑这条固定流程）：
+  `powershell -NoProfile -ExecutionPolicy Bypass -File <skill目录>\scripts\dts-take.ps1 -Dest "<路径>" [-Name <文件>] [-Ticket <工单号>]`
+  默认取全部待取；目标同名自动 `_1` 改名不覆盖；失败保持待取。
+- 新条目桌面通知；`dts-list.ps1` 看待取与到期；`-IncludeExisting` / `-Ticket <id>` 手动补收基线历史。
+- 自启：非管理员下 `schtasks ONLOGON` 不可用，`dts-setup.ps1` 回退写 `Startup\DTS-Inbox-Watch.vbs` 并隐藏窗口启动监听；单实例互斥量。
+- 本地 Web 控制台（可交互）：`http://127.0.0.1:18790/`（`dts-server.ps1`，由 `dts-setup.ps1` 一并自启/启动）。页面里可直接取走文件（填目标目录，或一键用 Downloads；卡片上「取走此文件」）、传文件到 DTS（多选文件、描述、接收人留空=自己、目标保护区可多选；每个文件×每个保护区各一张工单）、立即检查收件、打开临时文件夹/所在文件夹；状态接口要求请求头 `X-DTS-UI: 1`。发往其他保护区的工单不会出现在开发网「我收到的」。
+- 收件箱页面：`C:\Users\E0465\dts-inbox.html`（浏览器打开；每次检查/取件后自动重写，60 秒自动刷新；也可运行 `dts-html.ps1` 手动重生成），显示待取卡片、到期倒计时、取件记录与基线清单；file:// 打开是只读快照。
+- 细则、状态清单、实测记录与未验证边界见 [references/dts-inbox.md](references/dts-inbox.md)。
 
 ## 硬性坑位（实测结论）
 

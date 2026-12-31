@@ -24,7 +24,7 @@ from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QInputDialog, QLabel, QLineEdit,
     QMenu, QMenuBar, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSystemTrayIcon,
-    QTextEdit, QVBoxLayout, QWidget)
+    QTextEdit, QToolTip, QVBoxLayout, QWidget)
 
 from serial_common import AlertMonitor, AnsiLogParser, parse_macro_line
 from serial_baud_scan import (COOLDOWN_FAIL, COOLDOWN_SUCCESS, DEFAULT_BAUDS, MONITOR_MIN_BYTES,
@@ -61,10 +61,15 @@ DEFAULT_OPTIONS = dict(timestamps=True, time_format=TIME_FORMATS[1], wrap=False,
     log_timestamp=True, log_format=TIME_FORMATS[1], log_append=False,
     log_encoding='UTF-8', log_newline='LF', log_auto=False,
     log_directory=str(_app_dir() / 'logs'),
-    autobaud_monitor=True, autobaud_probe=False)
+    autobaud_monitor=True, autobaud_probe=False, buffer_limit=5000)
 
-# 每个会话的屏幕缓冲上限；LogView.setMaximumBlockCount(5000) 与此保持一致。
+# 每个会话的屏幕缓冲上限（缺省值）；设置页「屏幕缓冲」档位见 BUFFER_LIMITS，
+# 会话选项 buffer_limit 覆盖此值，LogView 块数上限随之同步。
 RECORD_LIMIT = 5000
+# 进入垫底文件的"实数据"标签；SYS/WARN/ERROR 等提示不落垫底文件，
+# 否则提示会占用文件记录下标，造成 records 窗口与文件偏移错位。
+LIVE_TAGS = frozenset(('RX', 'TX', 'LOG'))
+BUFFER_LIMITS = (1000, 2000, 5000, 10000, 20000, 50000)
 # 搜索高亮重扫防抖：RX 流速时搜索框每条记录都全文档重扫会冻住主线程
 # （handoff 20261027-1610），合并为停顿后一次；命中数到达上限即停止收集。
 FIND_DEBOUNCE_MS = 200
@@ -569,6 +574,69 @@ def _clean_shell_preset(text):
     return name
 
 
+# 「启动共享终端桥」对话框的 gdb 调试桥路线（与 Bring-up 控制台三条 gdb 路线
+# 一致，serial_bringup._dbg_bridge_start）；值 = (bat 文件名, 是否需要
+# ANDES_ROOT, 设置里的 elf 键)。bat 定位经 serial_bringup.dbg_route_bat——
+# atom 路线的 bat 在工程 compile_without_ide\v542（repo 读
+# serial_bringup_settings.json），icon/jlink 在 die-bringup\windows。
+_DBG_BRIDGE_ROUTES = {
+    'icon_ch347': ('icon_gdb_ch347.bat', True, 'icon_ch347_elf'),
+    'atom_ch347': ('gdb_wrapper_ch347.bat', True, 'ch347_elf'),
+    'atom_jlink': ('atom_jlink_debug.bat', False, 'ch347_elf'),
+}
+
+
+def _dbg_bridge_route_setup(route_key, elf_text, andes_text, repo=None):
+    """解析 gdb 调试桥选项 → (bat, proc_args, env_extra, params)；不合法抛 ValueError。
+
+    proc_args 形如 `call "xxx.bat" ["xxx.elf"]`（与 Bring-up 控制台
+    dbg_bridge_command 同一条 shlex posix=False 解析路径）；ANDES_ROOT 注入
+    桥子进程 env（gdb_wrapper_ch347.bat 靠它找 gdb/OpenOCD）。elf 留空 =
+    裸连调试（gdb 里可再 file 加载）。params = {'route','elf','andes'} 启动
+    指纹，由调用方落 .runtime/dbg_bridge_params.json，供下次启动比对参数
+    是否变化（变了要先回收旧桥再重拉）。
+    """
+    import serial_bringup
+    if route_key not in _DBG_BRIDGE_ROUTES:
+        raise ValueError('未知的 gdb 路线：%s' % route_key)
+    bat_name, needs_andes, _elf_key = _DBG_BRIDGE_ROUTES[route_key]
+    bat = serial_bringup.dbg_route_bat(route_key, repo=repo)
+    if not bat.exists():
+        raise ValueError('找不到 %s：%s' % (bat_name, bat))
+    env_extra = None
+    andes = ''
+    if needs_andes:
+        andes = andes_text.strip() or serial_bringup.CH347_ANDES_ROOT
+        if not Path(andes).exists():
+            raise ValueError('ANDES_ROOT 不存在：%s' % andes)
+        env_extra = {'ANDES_ROOT': andes}
+    elf = elf_text.strip()
+    if elf and not Path(elf).exists():
+        raise ValueError('elf 不存在：%s（留空 = 裸连调试，gdb 里可再 file 加载）' % elf)
+    proc_args = 'call "%s"' % bat
+    if elf:
+        proc_args += ' "%s"' % elf
+    params = {'route': route_key, 'elf': elf, 'andes': andes}
+    return bat, proc_args, env_extra, params
+
+
+def _dbg_default_elves(route_key, settings):
+    """(list[str]) elf 预填候选，按优先级：路线的设置键 → repo 派生默认。
+
+    atom_ch347 路线补 `repo\\ATOM_DIE\\validation\\c\\compile_without_ide\\
+    out\\atom_emulation.elf`（v542 wrapper 的常规产物位置）；存在的候选
+    由调用方甄别（Path.exists()）。
+    """
+    key = _DBG_BRIDGE_ROUTES[route_key][2]
+    out = [str((settings or {}).get(key) or '').strip()]
+    if route_key == 'atom_ch347':
+        repo = str((settings or {}).get('repo') or '').strip()
+        if repo:
+            out.append(str(Path(repo) / 'ATOM_DIE' / 'validation' / 'c'
+                           / 'compile_without_ide' / 'out' / 'atom_emulation.elf'))
+    return [g for g in out if g]
+
+
 # 契约 §4.3 冻结文案：proc:// 会话连接成功后的引导提示。
 PROC_SESSION_HINT = ('proc:// 会话提示：日志视图为追加式记录，进程终端整行重绘会逐条叠加；'
                      '请使用「打开交互终端」进行交互输入（单次回显、退格可删）。')
@@ -671,7 +739,9 @@ class ShellBridgeStartWorker(threading.Thread):
     """
 
     def __init__(self, preset, tcp, control, events, client_factory=ServiceClient,
-                 host='127.0.0.1', cwd=None, conpty=True, log_directory=None):
+                 host='127.0.0.1', cwd=None, conpty=True, log_directory=None,
+                 proc_args=None, env_extra=None, label='终端桥',
+                 pre_cmd=None, pre_timeout=180):
         super().__init__(daemon=True, name=f"shell-bridge:{preset}:{tcp}")
         self.preset = preset
         self.tcp = int(tcp)
@@ -681,6 +751,15 @@ class ShellBridgeStartWorker(threading.Thread):
         self.host = host
         self.cwd = cwd or None
         self.conpty = bool(conpty)
+        # dbg 桥扩展：--proc-args 传给桥（如 `call "xxx.bat" "xxx.elf"`），
+        # env_extra 注入子进程 env（如 ANDES_ROOT）；label 用于结果文案。
+        # pre_cmd：拉起桥之前先同步跑的前置命令（(program, args)），如 ATOM die
+        # 自动释放复位；桥已在线直接接入时跳过。失败则中止启动。
+        self.proc_args = proc_args or None
+        self.env_extra = dict(env_extra) if env_extra else None
+        self.label = label
+        self.pre_cmd = tuple(pre_cmd) if pre_cmd else None
+        self.pre_timeout = int(pre_timeout)
         base = Path(log_directory) if log_directory else _app_dir() / 'logs'
         safe = re.sub(r'[^A-Za-z0-9._-]', '_', preset)
         self.log_path = base / f'terminal_{safe}_{datetime.now():%Y%m%d_%H%M%S}.log'
@@ -694,12 +773,33 @@ class ShellBridgeStartWorker(threading.Thread):
                 '--control', str(self.control), '--log', str(self.log_path)]
         if self.cwd:
             args += ['--proc-cwd', self.cwd]
+        if self.proc_args:
+            args += ['--proc-args', self.proc_args]
         if not self.conpty:
             args += ['--proc-conpty', 'off']
         if not getattr(sys, 'frozen', False):
             script = Path(__file__).resolve().parent / 'shared_serial_bridge.py'
             return [sys.executable, str(script)] + args
         return [sys.executable, '--bridge'] + args
+
+    def _run_pre_cmd(self):
+        """同步执行 pre_cmd，返回 (ok, detail)；detail 供失败文案。"""
+        program = self.pre_cmd[0]
+        rest = list(self.pre_cmd[1:])
+        if len(rest) == 1 and isinstance(rest[0], (list, tuple)):
+            rest = list(rest[0])  # (program, [args...]) 形态（atom_release_command 返回值）
+        args = [str(a) for a in rest]
+        try:
+            creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            proc = subprocess.run([str(program)] + args,
+                                  capture_output=True, timeout=self.pre_timeout,
+                                  creationflags=creationflags)
+        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+            return False, str(exc)
+        output = ((proc.stdout or b'') + (proc.stderr or b'')).decode('utf-8', 'replace').strip()
+        if proc.returncode != 0:
+            return False, f'退出码 {proc.returncode}\n{output[-800:]}'
+        return True, output[-400:]
 
     def _record_pid(self, pid):
         try:
@@ -718,17 +818,26 @@ class ShellBridgeStartWorker(threading.Thread):
         # 已有桥在跑：直接接入，不再拉起第二个（端口必然冲突）。
         if self._probe_ready():
             self.emit('shell_start_result',
-                      (True, f'终端桥已在运行，已直接接入 {self.host}:{self.control}', service))
+                      (True, f'{self.label}已在运行，已直接接入 {self.host}:{self.control}', service))
             return
+        if self.pre_cmd:
+            ok, detail = self._run_pre_cmd()
+            if not ok:
+                self.emit('shell_start_result',
+                          (False, f'{self.label}启动前自动释放 CPU 复位失败，已中止：'
+                                  f'{detail}\n可到 Bring-up 控制台 ATOM die 页手动'
+                                  f'『仅设 VECT+释放复位』后重试。', None))
+                return
         try:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             creationflags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+            env = dict(os.environ, **self.env_extra) if self.env_extra else None
             with open(self.log_path, 'ab') as log_handle:
                 proc = subprocess.Popen(self._command(), stdout=log_handle,
                                         stderr=subprocess.STDOUT,
-                                        creationflags=creationflags)
+                                        creationflags=creationflags, env=env)
         except OSError as exc:
-            self.emit('shell_start_result', (False, f'无法启动终端桥进程：{exc}', None))
+            self.emit('shell_start_result', (False, f'无法启动{self.label}进程：{exc}', None))
             return
         self._record_pid(proc.pid)
         deadline = time.monotonic() + 15
@@ -736,17 +845,17 @@ class ShellBridgeStartWorker(threading.Thread):
             code = proc.poll()
             if code is not None:
                 self.emit('shell_start_result',
-                          (False, f'终端桥进程已退出（退出码 {code}）；请检查预设名或工作目录。'
+                          (False, f'{self.label}进程已退出（退出码 {code}）；请检查预设名或工作目录。'
                                   f'日志：{self.log_path}', None))
                 return
             if self._probe_ready():
                 mode = 'ConPTY 真终端' if self.conpty else '管道行模式'
                 self.emit('shell_start_result',
-                          (True, f'终端桥已启动：proc://{self.preset}（PID {proc.pid}，{mode}）', service))
+                          (True, f'{self.label}已启动：proc://{self.preset}（PID {proc.pid}，{mode}）', service))
                 return
             time.sleep(0.2)
         self.emit('shell_start_result',
-                  (False, f'终端桥进程已启动但控制端口 {self.control} 迟迟未就绪', None))
+                  (False, f'{self.label}进程已启动但控制端口 {self.control} 迟迟未就绪', None))
 
 
 def usb_serial_rank(port):
@@ -924,7 +1033,10 @@ class Workbench(Preview):
         self.detecting = False
         self._closing = False
         self._restoring = False
+        self._backing_busy = False
+        self._history_scroll_hooks = []
         self._status_error = None
+        self._bringup_dialog = None
         self.notice_windows = []
         self.named_macros = {}
         super().__init__(**kwargs)
@@ -941,6 +1053,8 @@ class Workbench(Preview):
         self.initialize_session(self.sessions[0])
         self.install_controls()
         self.ready = True
+        for i in range(len(self.views)):
+            self._attach_history_scroll(i)
         self.active = -1
         self.switch(0)
         self.restore_settings()
@@ -991,6 +1105,7 @@ class Workbench(Preview):
             if action.text() in ('模拟设备异常', '关于预览'):
                 menu.removeAction(action)
         menu.addAction('关闭当前会话', lambda: self.close_session(self.active))
+        menu.addAction('Bring-up 控制台…', self.show_bringup_console)
         menu.addAction('布局模块…', self.show_modules)
         menu.addAction('关于工作台', self.about)
         # Also expose log opening where save lives: the 文件 menubar menu.
@@ -1005,6 +1120,16 @@ class Workbench(Preview):
         note = self.settings_note
         note.setText('设置仅作用于当前会话；文件日志独立于显示过滤。')
         sections = self.settings_sections
+        # 显示：屏幕缓冲档位（每会话内存里保留的记录条数，与日志视图块数一致）。
+        display = sections['display']
+        self.buffer_limit = QComboBox()
+        for n in BUFFER_LIMITS:
+            self.buffer_limit.addItem(f'{n:,} 行', n)
+        self.buffer_limit.setAccessibleName('屏幕缓冲行数')
+        self.buffer_limit.setToolTip('每个会话在内存里保留的收发记录条数；'
+                                     '调小立即丢弃最旧记录，调大立即按新上限重画')
+        self.buffer_limit.currentIndexChanged.connect(self.apply_buffer_limit)
+        display.addWidget(row(QLabel('屏幕缓冲'), None, self.buffer_limit, spacing=4))
         # 日志文件：持续日志开关 + 打开/文件设置入口（对话框承载具体字段）。
         files = sections['files']
         self.logging_button = QPushButton('开始持续日志…')
@@ -1072,6 +1197,20 @@ class Workbench(Preview):
                                    'Agent 与其他客户端的连接会断开')
         for b in (self.shell_start, self.shell_terminal, self.shell_stop):
             shell.addWidget(b)
+        # Bring-up 控制台（板卡编译/烧写/SRAM 重载入口，见 scripts/serial_bringup.py）。
+        # 分区在 prototype 建页时不存在（上游未含 bringup），此处补建并插到设置说明前。
+        settings_layout = self.settings_note.parentWidget().layout()
+        bringup_section = self._settings_section(settings_layout, 'Bring-up')
+        self.settings_sections['Bring-up'] = bringup_section
+        header, body = self.settings_section_chrome['Bring-up']
+        divider = settings_layout.itemAt(settings_layout.indexOf(body) + 1).widget()
+        note_index = settings_layout.indexOf(self.settings_note)
+        for offset, widget in enumerate((header, body, divider)):
+            settings_layout.insertWidget(note_index + offset, widget)
+        self.bringup_open = QPushButton('打开 Bring-up 控制台…')
+        self.bringup_open.clicked.connect(self.show_bringup_console)
+        self.bringup_open.setToolTip('板卡 bring-up：固件编译 / flash 烧写 / SRAM 一键重载 / JTAG 取证探针（ATOM02 ICON die）')
+        bringup_section.addWidget(self.bringup_open)
         self.search.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.search.customContextMenuRequested.connect(self.search_menu)
         QShortcut(QKeySequence('F3'), self, activated=self.next_match)
@@ -1114,8 +1253,29 @@ class Workbench(Preview):
         for key in ('display_mode', 'rx_encoding', 'encoding', 'ending', 'save_policy'):
             o[key] = getattr(self, key).currentText()
         o.update(log_level=self.log_level.currentIndex(), tags=sorted(self.tag_filters), paused=self.paused)
+        o['buffer_limit'] = self.buffer_limit.currentData()
         o['autobaud_monitor'] = self.autobaud_monitor.isChecked()
         o['autobaud_probe'] = self.autobaud_probe.isChecked()
+
+    def sync_buffer_limits(self):
+        """把每会话的屏幕缓冲档位同步到日志视图块数上限，并丢弃超出档位的旧记录。"""
+        for i, s in enumerate(self.sessions):
+            limit = s['options'].get('buffer_limit', RECORD_LIMIT)
+            self.views[i].setMaximumBlockCount(limit)
+            if len(s['records']) > limit:
+                self._evict_oldest(i, len(s['records']) - limit)
+                s.pop('render_sync', None)
+
+    def apply_buffer_limit(self):
+        """「屏幕缓冲」档位变化：写回当前会话选项并按新上限同步所有视图。"""
+        if not self.ready or self._restoring or self.active < 0:
+            return
+        limit = self.buffer_limit.currentData()
+        if not isinstance(limit, int):
+            return
+        self.sessions[self.active]['options']['buffer_limit'] = limit
+        self.sync_buffer_limits()
+        self.rerender()
 
     def switch(self, index):
         if not self.ready:
@@ -1136,6 +1296,10 @@ class Workbench(Preview):
             w.blockSignals(True)
             w.setCurrentText(o[key])
             w.blockSignals(False)
+        self.buffer_limit.blockSignals(True)
+        saved = self.buffer_limit.findData(o.get('buffer_limit', RECORD_LIMIT))
+        self.buffer_limit.setCurrentIndex(max(saved, 0))
+        self.buffer_limit.blockSignals(False)
         for key in ('autobaud_monitor', 'autobaud_probe'):
             w = getattr(self, key)
             w.blockSignals(True)
@@ -1156,6 +1320,7 @@ class Workbench(Preview):
         b.setText('恢复接收' if self.paused else '暂停接收')
         b.blockSignals(False)
         self.pause_badge.setVisible(self.paused)
+        self.sync_buffer_limits()
         self.rerender()
 
     def create_session(self, port):
@@ -1166,7 +1331,19 @@ class Workbench(Preview):
         # Base creation switches immediately; initialize new dictionaries before that switch.
         index = super().create_session(port)
         self.views[index].setAccessibleName('串口接收日志；直接发送模式下输入串口按键')
+        self.views[index].setMaximumBlockCount(
+            self.sessions[index]['options'].get('buffer_limit', RECORD_LIMIT))
+        self._attach_history_scroll(index)
         return index
+
+    def _attach_history_scroll(self, index):
+        view = self.views[index]
+        bar = view.verticalScrollBar()
+        for hooked, _i in self._history_scroll_hooks:
+            if hooked is bar:
+                return
+        self._history_scroll_hooks.append((bar, index))
+        bar.valueChanged.connect(lambda _value, i=index: self._on_history_scroll(i))
 
     def refresh_devices(self):
         if self.ready:
@@ -1384,6 +1561,61 @@ class Workbench(Preview):
 
     # ---- 共享终端桥（shell）----------------------------------------------
 
+    def _dbg_bridge_params_read(self):
+        """(dict|None) 上次 dbg 桥启动参数指纹；文件缺失/损坏返回 None。"""
+        try:
+            return json.loads((_shell_runtime_dir() / 'dbg_bridge_params.json')
+                              .read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+
+    def _dbg_bridge_params_write(self, params):
+        """启动 dbg 桥时落参数指纹（best-effort，写失败不影响启动）。"""
+        try:
+            (_shell_runtime_dir() / 'dbg_bridge_params.json').write_text(
+                json.dumps(params, ensure_ascii=False), encoding='utf-8')
+        except OSError:
+            pass
+
+    def _dbg_bridge_zombie_recycle(self, expected=None):
+        """dbg 桥需要回收时先停旧桥；返回 (ok, message)。
+
+        两类回收：①会话已死——gdb quit 后桥驻留（no_respawn：proc 子进程退
+        出只释放会话、桥进程继续挂着），直接接入只会得到空会话；②expected
+        启动参数指纹与上次不一致——路线/elf 变了，桥还包着旧参数的会话。
+        指纹缺失（旧版桥/Bring-up 控制台等其他入口起的桥）时退回仅按会话
+        死活判断。复用 Bring-up 控制台同一条回收路径（dbg_bridge_status /
+        dbg_bridge_stop）。
+        """
+        import serial_bringup as br
+        if not br.bridge_online(br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL):
+            return True, ''
+        state = br.dbg_bridge_status(br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL)
+        if state is None:
+            return True, ''
+        reason = None
+        if not state.get('connected'):
+            reason = '会话已结束（上次 quit 后桥驻留）'
+        elif expected is not None:
+            previous = self._dbg_bridge_params_read()
+            if previous is not None and previous != expected:
+                reason = ('启动参数已变化（路线 %s→%s）：接入的是旧参数会话'
+                          % (previous.get('route'), expected.get('route')))
+        if reason is None:
+            return True, ''
+        if not br.dbg_bridge_stop(br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL,
+                                  str(state.get('instance') or '')):
+            return False, ('gdb 调试桥（控制口 %d）停止失败：%s；'
+                           '请用「停止终端桥」（控制口输 %d）后重试。'
+                           % (br.DBG_BRIDGE_CONTROL, reason, br.DBG_BRIDGE_CONTROL))
+        deadline = time.monotonic() + 5
+        while br.bridge_online(br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL, timeout=0.2):
+            if time.monotonic() > deadline:
+                return False, ('旧 gdb 调试桥端口 %d 未释放，无法重新拉起；请结束后重试。'
+                               % br.DBG_BRIDGE_CONTROL)
+            time.sleep(0.2)
+        return True, ''
+
     def start_shell_dialog(self):
         d = QDialog(self)
         d.setWindowTitle('启动共享终端桥')
@@ -1400,19 +1632,83 @@ class Workbench(Preview):
         mode.addItems(['ConPTY 真终端（提示符 / 逐字回显 / Ctrl+C 可中断）',
                        '管道行模式（工作台日志更干净，Ctrl+C 仅清行）'])
         mode.setAccessibleName('终端模式')
+        gdb = QCheckBox('gdb 调试桥（交互 gdb，人机共享；自动用端口 8892/8893）')
+        gdb.setAccessibleName('gdb 调试桥')
+        gdb_route = QComboBox()
+        gdb_route.addItems(['ICON die CH347（icon_gdb_ch347.bat）',
+                            'ATOM die CH347（gdb_wrapper_ch347.bat）',
+                            'ATOM die JLink（atom_jlink_debug.bat）'])
+        gdb_elf = QLineEdit('')
+        gdb_elf.setPlaceholderText('可选；留空 = 裸连调试（gdb 里可再 file 加载）')
+        gdb_andes = QLineEdit('')
+        gdb_andes.setPlaceholderText('留空用默认 AndeSight 安装目录')
         for title, w in [('终端预设（powershell / cmd / python / 可执行文件）', preset),
                          ('共享 TCP 端口', tcp), ('控制端口', control),
-                         ('工作目录', cwd), ('终端模式', mode)]:
+                         ('工作目录', cwd), ('终端模式', mode),
+                         ('gdb 调试桥（dbg 桥）', gdb), ('gdb 路线', gdb_route),
+                         ('gdb elf', gdb_elf), ('ANDES_ROOT（CH347 路线）', gdb_andes)]:
             f.addRow(title, w)
         buttons = self.dialog_buttons(d, f)
         buttons.accepted.disconnect()
         show_error = self.inline_form_error(f)
 
-        def accept():
-            name = _clean_shell_preset(preset.currentText())
-            if not name:
-                show_error('请填写终端预设')
+        def gdb_toggled(on):
+            # 勾选 gdb：端口锁成 dbg 桥约定值 8892/8893，shell 专属字段禁用。
+            tcp.setText('8892' if on else '8890')
+            control.setText('8893' if on else '8891')
+            tcp.setReadOnly(on)
+            control.setReadOnly(on)
+            preset.setEnabled(not on)
+            cwd.setEnabled(not on)
+            mode.setEnabled(not on)
+            for w in (gdb_route, gdb_elf, gdb_andes):
+                w.setEnabled(on)
+        gdb.toggled.connect(gdb_toggled)
+        gdb.toggled.connect(lambda _on: prefill_elf())
+        gdb_route.currentIndexChanged.connect(lambda _i: prefill_elf())
+
+        dbg_setup = [None]
+        dbg_settings = [None]
+
+        def bringup_settings():
+            # 与 Bring-up 控制台共用 serial_bringup_settings.json：repo 定位
+            # v542 bat，elf 预填取对应路线的设置键。缓存一次，导入失败退空表。
+            if dbg_settings[0] is None:
+                try:
+                    import serial_bringup
+                    dbg_settings[0] = serial_bringup.load_bringup_settings()
+                except ImportError:
+                    dbg_settings[0] = {}
+            return dbg_settings[0]
+
+        def dbg_route_key():
+            return ('icon_ch347', 'atom_ch347', 'atom_jlink')[gdb_route.currentIndex()]
+
+        def prefill_elf():
+            # elf 留空仍=裸连调试；这里只在字段空着时按路线预填（路径存在
+            # 才填，用户可清空回到裸连）。候选：设置键 → repo 派生默认。
+            if not gdb.isChecked() or gdb_elf.text().strip():
                 return
+            for guess in _dbg_default_elves(dbg_route_key(), bringup_settings()):
+                if Path(guess).exists():
+                    gdb_elf.setText(guess)
+                    return
+
+        def accept():
+            dbg_setup[0] = None
+            if gdb.isChecked():
+                try:
+                    dbg_setup[0] = _dbg_bridge_route_setup(
+                        dbg_route_key(), gdb_elf.text(), gdb_andes.text(),
+                        repo=str(bringup_settings().get('repo') or '') or None)
+                except ValueError as exc:
+                    show_error(str(exc))
+                    return
+            else:
+                name = _clean_shell_preset(preset.currentText())
+                if not name:
+                    show_error('请填写终端预设')
+                    return
             try:
                 tcp_port = int(tcp.text().strip())
                 control_port = int(control.text().strip())
@@ -1430,14 +1726,51 @@ class Workbench(Preview):
             return
         if self._shell_start_pending:
             return
-        self._shell_start_pending = True
-        self.shell_start.setEnabled(False)
-        self.state.setText('正在启动终端桥…')
-        worker = ShellBridgeStartWorker(
-            _clean_shell_preset(preset.currentText()), int(tcp.text()), int(control.text()),
-            self.events, self.service_client_factory,
-            cwd=cwd.text().strip() or None, conpty=mode.currentIndex() == 0,
-            log_directory=self.options().get('log_directory'))
+        log_directory = self.options().get('log_directory')
+        if dbg_setup[0] is not None:
+            bat, proc_args, env_extra, dbg_params = dbg_setup[0]
+            ok, message = self._dbg_bridge_zombie_recycle(expected=dbg_params)
+            if not ok:
+                self.report_error(message)
+                return
+            # ATOM die 上电 CPU 在复位里，OpenOCD examine 会挂：拉桥前自动释放复位。
+            pre_cmd = None
+            if dbg_params.get('route') == 'atom_ch347':
+                try:
+                    import serial_bringup as _sb
+                    pre_cmd = _sb.atom_release_command()
+                except Exception:
+                    pre_cmd = None
+            self._shell_start_pending = True
+            self.shell_start.setEnabled(False)
+            self.state.setText('正在启动 gdb 调试桥…')
+            # 路线参数回写设置（best-effort）：下次打开对话框 elf 直接预填。
+            try:
+                import serial_bringup as _sb2
+                route = dbg_params.get('route')
+                elf_key = _DBG_BRIDGE_ROUTES[route][2]
+                updates = {elf_key: dbg_params.get('elf', '')}
+                if dbg_params.get('andes'):
+                    updates['ch347_andes'] = dbg_params['andes']
+                _sb2.save_bringup_settings(updates)
+            except Exception:
+                pass
+            self._dbg_bridge_params_write(dbg_params)
+            worker = ShellBridgeStartWorker(
+                'cmd', int(tcp.text()), int(control.text()),
+                self.events, self.service_client_factory,
+                cwd=str(bat.parent), conpty=True, log_directory=log_directory,
+                proc_args=proc_args, env_extra=env_extra, label='gdb 调试桥',
+                pre_cmd=pre_cmd)
+        else:
+            self._shell_start_pending = True
+            self.shell_start.setEnabled(False)
+            self.state.setText('正在启动终端桥…')
+            worker = ShellBridgeStartWorker(
+                _clean_shell_preset(preset.currentText()), int(tcp.text()), int(control.text()),
+                self.events, self.service_client_factory,
+                cwd=cwd.text().strip() or None, conpty=mode.currentIndex() == 0,
+                log_directory=log_directory)
         self.workers[worker] = _BRIDGE_SERVICE
         worker.start()
 
@@ -2172,6 +2505,7 @@ class Workbench(Preview):
             ending = {'CR': '\r', 'LF': '\n', 'CRLF': '\r\n', '无': ''}[self.ending.currentText()]
             sent = self.dispatch_command(text + ending)
         if sent:
+            self.capture_record(text)
             history = self.sessions[self.active]['sent_log']
             if text and (not history or history[-1] != text):
                 history.append(text)
@@ -2189,15 +2523,18 @@ class Workbench(Preview):
             # The 显示按键字节 switch prints every keypress byte for
             # debugging devices that do not echo.
             shown = f'按键字节 {raw.hex(" ")} {value!r}' if s['options']['show_keybytes'] else None
-            self.write_payload(s, raw, shown)
+            if self.write_payload(s, raw, shown):
+                self.capture_record_direct(value)
 
     def eventFilter(self, watched, event):
         if self.ready and event.type() == QEvent.Type.KeyPress:
-            if watched is self.command and event.key() == Qt.Key.Key_Tab:
-                # Tab expands a matching macro; without a match it stays a
-                # normal focus traversal key instead of trapping the cursor.
-                if self.expand_macro():
-                    return True
+            if (watched is self.command and event.key() == Qt.Key.Key_Tab
+                    and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)):
+                # Tab 在命令输入框内只做宏补全/展开，始终被吞掉——不再落到
+                # Qt 默认的控件焦点切换（用户反馈：输入时按 Tab 会跳走焦点）。
+                # Shift+Tab 保留反向焦点遍历。
+                self.complete_macro()
+                return True
             if watched in self.views:
                 index = self.views.index(watched)
                 if watched.direct:
@@ -2290,7 +2627,28 @@ class Workbench(Preview):
                       spans=spans if spans is not None else [(text, AnsiLogParser.DEFAULT)])
         s['records'].append(record)
         # A bounded screen buffer; continuous files have no record-count limit.
-        del s['records'][:-RECORD_LIMIT]
+        limit = s['options'].get('buffer_limit', RECORD_LIMIT)
+        spill_note = None
+        activated = False
+        if len(s['records']) > limit:
+            evicted = len(s['records']) - limit
+            h = s.get('backing')
+            if h is None:
+                h = self._activate_spill(index)
+                if h is not None:
+                    # 激活时 notes 已统计全部在内存提示（含当前这条），不再重复计数。
+                    activated = True
+                    spill_note = f'屏幕缓冲已满，较早记录已转存至 {h["path"].name}，滚动到顶部可回看。'
+            elif record['tag'] in LIVE_TAGS:
+                self._append_to_spill(index, record)
+            if h is not None:
+                if record['tag'] not in LIVE_TAGS and not activated:
+                    h['notes'] = h.get('notes', 0) + 1
+                self._evict_oldest(index, evicted)
+            else:
+                del s['records'][:-limit]
+        if spill_note:
+            self.append(index, 'SYS', spill_note, 'text_secondary')
         if s['log_file']:
             try:
                 value, s['file_line_start'] = self.format_file([record], s['file_options'], s['file_line_start'])
@@ -2460,11 +2818,128 @@ class Workbench(Preview):
 
     def clear_log(self):
         s = self.sessions[self.active]
+        h = s.get('backing')
+        if h is not None:
+            # 清屏只清内存窗口：垫底历史仍在文件里，滚动到顶部仍可回看。
+            h['win'] += len(s['records']) - self._backing_notes(s['records'])
+            h['notes'] = 0
         s['records'].clear()
         s['display_line_start'] = True
         s['display_tag'] = None
         self.views[self.active].clear()
         self.find()
+
+    def _backing_notes(self, records):
+        """记录里非实数据（SYS/WARN/ERROR）的条数——它们不进垫底文件。"""
+        return sum(1 for r in records if r['tag'] not in LIVE_TAGS)
+
+    def _evict_oldest(self, index, count):
+        """淘汰 records 头部 count 条，并维护垫底窗口（win）与提示计数（notes）不变量。"""
+        if count <= 0:
+            return
+        s = self.sessions[index]
+        h = s.get('backing')
+        if h is None:
+            del s['records'][:count]
+            return
+        notes = sum(1 for r in s['records'][:count] if r['tag'] not in LIVE_TAGS)
+        del s['records'][:count]
+        h['win'] += count - notes  # 淘汰的实记录都在垫底文件里
+        h['notes'] = max(0, h.get('notes', 0) - notes)
+
+    def _close_backing(self, index):
+        h = self.sessions[index].get('backing')
+        if h and h.get('file'):
+            try:
+                h['file'].close()
+            except OSError:
+                pass
+            h['file'] = None
+
+    def _activate_spill(self, index):
+        """首次溢出：把当前实记录转存垫底文件；失败返回 None 退回纯内存裁剪。"""
+        s = self.sessions[index]
+        o = s['options']
+        directory = Path(o.get('log_directory') or DEFAULT_OPTIONS['log_directory'])
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            name = re.sub(r'[^\w.-]', '_', s['port'] or 'serial')
+            path = directory / f'{name}_{datetime.now():%Y%m%d_%H%M%S_%f}_history.log'
+            stream = open(path, 'wb')
+        except OSError:
+            return None
+        batch = o.get('buffer_limit', RECORD_LIMIT)
+        file_options = dict(o)
+        file_options['log_timestamp'] = True
+        offs = []
+        pos = 0
+        line_start = True
+        count = 0
+        try:
+            for r in s['records']:
+                if r['tag'] not in LIVE_TAGS:
+                    continue
+                if count % batch == 0:
+                    offs.append(pos)
+                value, line_start = self.format_file([r], file_options, line_start)
+                data = value.encode('utf-8')
+                stream.write(data)
+                pos += len(data)
+                count += 1
+            stream.flush()
+        except OSError:
+            stream.close()
+            return None
+        s['backing'] = dict(path=path, batch=batch, win=0, count=count, offs=offs, end=pos,
+                            file=stream, line_start=line_start, stamp_base=datetime.now(),
+                            file_options=file_options,
+                            notes=self._backing_notes(s['records']))
+        return s['backing']
+
+    def _append_to_spill(self, index, record):
+        """把到达的实记录追加进垫底文件；批次边界记录文件偏移。"""
+        h = self.sessions[index]['backing']
+        if h.get('file') is None:
+            if not self._migrate_backing(index):
+                return
+        stream = h['file']
+        try:
+            if h['count'] % h['batch'] == 0:
+                h['offs'].append(stream.tell())
+            value, line_start = self.format_file([record], h['file_options'], h['line_start'])
+            h['line_start'] = line_start
+            data = value.encode('utf-8')
+            stream.write(data)
+            stream.flush()
+            h['end'] += len(data)
+            h['count'] += 1
+        except OSError:
+            return
+
+    def _migrate_backing(self, index):
+        """打开日志的垫底没有追加句柄：首个新记录到达时复制原文件为可追加转存文件。"""
+        s = self.sessions[index]
+        h = s['backing']
+        try:
+            data = h['path'].read_bytes()
+            name = re.sub(r'[^\w.-]', '_', s['port'] or 'serial')
+            directory = Path(s['options'].get('log_directory') or DEFAULT_OPTIONS['log_directory'])
+            directory.mkdir(parents=True, exist_ok=True)
+            new_path = directory / f'{name}_{datetime.now():%Y%m%d_%H%M%S_%f}_history.log'
+            stream = open(new_path, 'wb')
+            stream.write(data)
+            stream.flush()
+        except OSError:
+            return False
+        # offs 原是原文件绝对偏移；新文件从原数据的起始字节开始，整体平移。
+        shift = h['end'] - len(data)
+        h['offs'] = [off - shift for off in h['offs']]
+        h['path'] = new_path
+        h['file'] = stream
+        h['line_start'] = data.endswith(b'\n')
+        h['file_options'] = dict(s['options'])
+        h['file_options']['log_timestamp'] = True
+        return True
 
     @staticmethod
     def format_file(records, options, line_start=True):
@@ -2537,6 +3012,130 @@ class Workbench(Preview):
             data = data[newline + 1:]  # Start on a whole line after the cut.
         return data, True
 
+    @staticmethod
+    def _index_log_bytes(data, base_date, batch):
+        """扫描日志字节，返回 (每批首条记录的字节偏移, 记录总数)。
+
+        记录起始与 parse_log_text 的合并规则一致：行首时间戳行开始一条新
+        记录；首个时间戳之前无时间戳的行各自成条；其后的无时间戳行并入前条。
+        offs[k] = 记录 k*batch 的字节偏移（相对 data 开头）。
+        """
+        lines = data.split(b'\n')
+        if lines and lines[-1] == b'':
+            lines.pop()
+        tlines = decode_log_bytes(data)[0].split('\n')
+        starts = []
+        pos = 0
+        any_stamp = False
+        for i, raw_line in enumerate(lines):
+            matched = None
+            if i < len(tlines):
+                matched = match_log_stamp(tlines[i].rstrip('\r').lstrip('\ufeff'), base_date)
+            if matched is not None:
+                any_stamp = True
+            if not any_stamp or matched is not None:
+                starts.append(pos)
+            pos += len(raw_line) + 1
+        return starts[::batch], len(starts)
+
+    def _read_history_range(self, index, first, last):
+        """从垫底文件读记录 [first, last)，按批对齐读后按序切片。"""
+        h = self.sessions[index]['backing']
+        batch = h['batch']
+        if first < 0 or last > h['count'] or first >= last or not h['offs']:
+            return []
+        k0 = first // batch
+        k1 = (last - 1) // batch
+        lo = h['offs'][k0]
+        hi = h['offs'][k1 + 1] if k1 + 1 < len(h['offs']) else h['end']
+        try:
+            with h['path'].open('rb') as stream:
+                stream.seek(lo)
+                data = stream.read(max(0, hi - lo))
+        except OSError:
+            return []
+        records, _stats = parse_log_text(decode_log_bytes(data)[0],
+                                         h.get('stamp_base') or datetime.now())
+        base = k0 * batch
+        return records[first - base:last - base]
+
+    def load_older(self, index):
+        """回滚查看：把垫底文件里更早的一批记录滑入内存窗口。"""
+        s = self.sessions[index]
+        h = s.get('backing')
+        if not h or h['win'] <= 0:
+            return False
+        first = max(0, h['win'] - h['batch'])
+        older = self._read_history_range(index, first, h['win'])
+        if not older:
+            return False
+        h['win'] = first
+        s['records'][:0] = older
+        if len(s['records']) > h['batch']:
+            # 挤掉的是尾部近期记录（都在垫底文件里），与溢出淘汰方向相反。
+            dropped = s['records'][h['batch']:]
+            h['notes'] = max(0, h.get('notes', 0) - self._backing_notes(dropped))
+            del s['records'][h['batch']:]
+        self._refresh_after_history_load(index, to_top=True)
+        return True
+
+    def load_newer(self, index):
+        """下滚查看：把垫底文件里更晚的一批记录滑入内存窗口。"""
+        s = self.sessions[index]
+        h = s.get('backing')
+        if not h:
+            return False
+        first = h['win'] + (len(s['records']) - h.get('notes', 0))
+        if first >= h['count']:
+            return False
+        newer = self._read_history_range(index, first, min(first + h['batch'], h['count']))
+        if not newer:
+            return False
+        s['records'].extend(newer)
+        if len(s['records']) > h['batch']:
+            self._evict_oldest(index, len(s['records']) - h['batch'])
+        self._refresh_after_history_load(index, to_top=False)
+        return True
+
+    def _refresh_after_history_load(self, index, to_top):
+        """历史加载后的视图重建与滚动定位（加载前在顶/底，加载后仍停在顶/底）。
+
+        rebuild_view 会自动滚到底部，随后的程序性 setValue 定位会触发
+        valueChanged；用 _backing_busy 屏蔽钩子，避免级联加载错批。
+        """
+        if self.sessions[index]['options']['paused']:
+            return
+        bar = self.views[index].verticalScrollBar()
+        self._backing_busy = True
+        try:
+            self.rebuild_view(index)
+            bar.setValue(bar.minimum() if to_top else bar.maximum())
+        finally:
+            self._backing_busy = False
+        if index == self.active and self.search.text():
+            self.find()
+
+    def _on_history_scroll(self, index):
+        """滚动条到顶/到底时从垫底文件按批滑窗加载（回滚/下滚查看历史）。"""
+        if not self.ready or self._restoring or index >= len(self.sessions):
+            return
+        s = self.sessions[index]
+        if not s.get('backing') or s['options'].get('paused') or self._backing_busy:
+            return
+        bar = self.views[index].verticalScrollBar()
+        if bar.minimum() == bar.maximum():
+            return
+        value = bar.value()
+        if value <= bar.minimum() or value >= bar.maximum():
+            self._backing_busy = True
+            try:
+                if value <= bar.minimum():
+                    self.load_older(index)
+                else:
+                    self.load_newer(index)
+            finally:
+                self._backing_busy = False
+
     def load_log_file(self, index, path):
         """Open a saved log file, recognize it, and append it to session `index`.
 
@@ -2551,18 +3150,40 @@ class Workbench(Preview):
             return False
         text, encoding = decode_log_bytes(data)
         try:
+            file_size = path.stat().st_size
             base_stamp = datetime.fromtimestamp(path.stat().st_mtime)
         except OSError:
+            file_size = 0
             base_stamp = datetime.now()
         records, stats = parse_log_text(text, base_stamp)
         total = len(records)
         if not records:
             self.report_error(f'打开日志失败：{path.name} 没有可识别的内容')
             return False
-        del records[:-RECORD_LIMIT]
         s = self.sessions[index]
-        s['records'].extend(records)
-        del s['records'][:-RECORD_LIMIT]
+        limit = s['options'].get('buffer_limit', RECORD_LIMIT)
+        h = s.get('backing')
+        if total > limit and not s['records'] and h is None:
+            # 大日志以原文件垫底：内存只留最近一窗，回滚时按批从文件滑入。
+            base = file_size - len(data)  # data 在文件中的起始字节（可能只读了尾部）
+            offs, _count = self._index_log_bytes(data, base_stamp.date(), limit)
+            s['backing'] = dict(path=path, batch=limit, win=total - limit, count=total,
+                                offs=[base + off for off in offs], end=base + len(data),
+                                file=None, line_start=True, stamp_base=base_stamp,
+                                notes=self._backing_notes(records[-limit:]))
+            s['records'].extend(records[-limit:])
+            kept = limit
+            backed = True
+        else:
+            before = len(s['records'])
+            s['records'].extend(records)
+            evicted = len(s['records']) - limit
+            if h is not None:
+                self._evict_oldest(index, evicted)
+            elif evicted > 0:
+                del s['records'][:evicted]
+            kept = max(0, len(s['records']) - before)
+            backed = False
         if s['options']['paused']:
             s['pending'] += len(records)
             if index == self.active:
@@ -2577,10 +3198,12 @@ class Workbench(Preview):
                 self.find()
         summary = [f'已打开日志 {path.name}（{encoding}）：{stats["lines"]} 行 → {total} 条记录']
         notes = []
+        if backed:
+            notes.append('滚动到顶部可加载更早记录')
         if capped:
             notes.append(f'文件较大，仅解析末尾 {LOG_TAIL_BYTES // (1024 * 1024)} MB')
-        if total > len(records):
-            notes.append(f'仅保留最近 {RECORD_LIMIT} 条')
+        if total > kept:
+            notes.append(f'仅保留最近 {limit} 条')
         if stats['stamps']:
             notes.append(f"识别时间戳 {stats['stamps']} 个（{stats['dated']} 带日期）")
             if stats['dated'] < stats['stamps']:
@@ -2997,6 +3620,37 @@ class Workbench(Preview):
         self.named_macros[command] = command
         self.persist_macros()
 
+    def complete_macro(self):
+        """命令框内 Tab：前缀补全宏名，全名时展开为宏体。
+
+        与控件焦点切换彻底解耦：任何情况下 Tab 都被消费（返回 True），
+        不再落到 Qt 默认遍历。语义分四档：
+        - 输入=宏全名 → 单行宏体展开进命令框，多行宏体直接运行；
+        - 前缀唯一命中 → 补全为该宏名（再按一次 Tab 展开）；
+        - 前缀多义 → 补到公共前缀，tooltip 列出候选；
+        - 无命中 → tooltip 提示，输入保持原样。
+        """
+        text = self.command.text().strip()
+        names = [n for n, _ in self.macros]
+        if text and (self.named_macros.get(text) is not None or text in names):
+            self.expand_macro()
+            return True
+        matches = [n for n in names if n.startswith(text)] if text else names
+        tip_pos = self.command.mapToGlobal(self.command.rect().bottomLeft())
+        if not matches:
+            QToolTip.showText(tip_pos, f'无匹配宏：{text}' if text else '暂无宏：先在右侧「命令宏」页新增', self.command)
+            return True
+        if len(matches) == 1:
+            self.command.setText(matches[0])
+            QToolTip.showText(tip_pos, f'{matches[0]}（再按 Tab 展开）', self.command)
+            return True
+        prefix = os.path.commonprefix(matches)
+        if len(prefix) > len(text):
+            self.command.setText(prefix)
+        shown = '、'.join(matches[:6]) + ('…' if len(matches) > 6 else '')
+        QToolTip.showText(tip_pos, shown, self.command)
+        return True
+
     def expand_macro(self):
         name = self.command.text().strip()
         body = self.named_macros.get(name)
@@ -3005,10 +3659,9 @@ class Workbench(Preview):
         if body is None:
             return False
         if '\n' in body or '\r' in body:
-            self.macro_text.setPlainText(body)
-            if self.editor.isHidden():
-                self.toggle_editor()
-            self.macro_text.setFocus()
+            # 多行宏体塞不进单行命令框——直接运行（用户 2026-12-16 拍板：
+            # 输入宏名按 Tab = 展开为命令或直接发送，不再打开宏编辑器）。
+            self.run_macro_command(next(i for i, (n, _) in enumerate(self.macros) if n == name))
         else:
             self.command.setText(body)
         return True
@@ -3020,6 +3673,22 @@ class Workbench(Preview):
             self.atomic_json(self.macros_path, [dict(name=n, description=d, body=self.named_macros.get(n,n)) for n,d in self.macros])
         except OSError as exc:
             self.report_error(f'宏保存失败：{exc}')
+
+    def show_bringup_console(self):
+        """Non-modal bring-up console (build / flash burn / SRAM reload).
+
+        Wraps the die-bringup scripts via QProcess; see scripts/serial_bringup.py.
+        """
+        if self._bringup_dialog is None:
+            try:
+                from serial_bringup import BringupDialog
+            except Exception as exc:
+                self.report_error('Bring-up 模块加载失败: %s' % exc)
+                return
+            self._bringup_dialog = BringupDialog(self)
+        self._bringup_dialog.show()
+        self._bringup_dialog.raise_()
+        self._bringup_dialog.activateWindow()
 
     def show_modules(self):
         d = QDialog(self)
@@ -3060,6 +3729,7 @@ class Workbench(Preview):
 
     def remove_session(self, index):
         s = self.sessions[index]
+        self._close_backing(index)
         self.stop_logging(index)
         self.devices.blockSignals(True)
         self.tabs.blockSignals(True)
@@ -3109,6 +3779,8 @@ class Workbench(Preview):
             body=bytes(self.body_splitter.saveState().toBase64()).decode(),
             vertical=bytes(self.vertical.saveState().toBase64()).decode(),
             sidebar_collapsed=self.sidebar_collapsed, inspector_collapsed=self.inspector_collapsed,
+            immersive=getattr(self, 'immersive', False),
+            immersive_parts=dict(getattr(self, 'immersive_parts', {})),
             editor_open=not self.editor.isHidden(), macro_text=self.macro_text.toPlainText(), interval=self.interval.value(),
             modules=[dict(title=self.inspector.tabText(i), visible=self.inspector.isTabVisible(i)) for i in range(self.inspector.count())],
             selected_module=self.inspector.tabText(self.inspector.currentIndex()),
@@ -3185,7 +3857,8 @@ class Workbench(Preview):
                     log_encoding=['UTF-8','UTF-8 BOM'], log_newline=['LF','CRLF'],
                     display_mode=['ASCII','HEX'], rx_encoding=['UTF-8','GBK'],
                     encoding=['UTF-8','ASCII','HEX'], ending=['CR','LF','CRLF','无'],
-                    save_policy=['手动保存','会话结束自动保存'], log_level=[0,1,2,3])
+                    save_policy=['手动保存','会话结束自动保存'], log_level=[0,1,2,3],
+                    buffer_limit=list(BUFFER_LIMITS))
                 for key, values in allowed.items():
                     if o[key] not in values:
                         o[key] = DEFAULT_OPTIONS[key]
@@ -3227,6 +3900,12 @@ class Workbench(Preview):
             self.tabs.blockSignals(False)
             self.set_sidebar_collapsed(bool(data.get('sidebar_collapsed',False)))
             self.set_inspector_collapsed(bool(data.get('inspector_collapsed',False)))
+            self.set_immersive(bool(data.get('immersive', False)))
+            parts = data.get('immersive_parts')
+            if isinstance(parts, dict):
+                for key in ('title', 'tabs', 'sendbar', 'header', 'toolbar'):
+                    if key in parts:
+                        self.set_immersive_part(key, bool(parts[key]))
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
             self.report_error(f'配置恢复失败，已保留可用设置：{exc}')
         finally:

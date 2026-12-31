@@ -13,6 +13,7 @@ Covers the workbench-side of the proc:// terminal bridge:
 """
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+import json
 import queue
 import socket
 import subprocess
@@ -171,6 +172,331 @@ class ShellBridgeStartWorkerTests(unittest.TestCase):
             self.assertTrue(log_dir.is_dir())
             self.assertEqual((runtime / 'bridge_shell.pid').read_text(encoding='ascii'), '4242')
             self.assertEqual(popen.call_count, 1)
+
+    def test_dbg_worker_command_and_env(self):
+        """dbg 桥模式：--proc-args 传 bat 调用，ANDES_ROOT 注入子进程 env。"""
+        events = queue.Queue()
+        proc_args = 'call "C:\\x\\gdb.bat" "C:\\x\\a.elf"'
+        state = {'calls': 0}
+
+        def factory(*a, **kw):
+            state['calls'] += 1
+            if state['calls'] < 2:
+                raise OSError('connection refused')
+            return FakeControlClient(ready=True)
+
+        worker = self.make_worker(events, factory, proc_args=proc_args,
+                                  env_extra={'ANDES_ROOT': r'C:\Andestech\v532'},
+                                  label='gdb 调试桥',
+                                  log_directory=str(Path(tempfile.mkdtemp()) / 'logs'))
+        rest = worker._command()[2:]
+        pairs = [rest[i:i + 2] for i in range(len(rest) - 1)]
+        self.assertIn(['--proc-args', proc_args], pairs)
+        # env 注入：Popen 收到合并后的 env；默认 worker 不传 env。
+        with mock.patch.object(serial_gui_qt.subprocess, 'Popen',
+                               return_value=FakeProc()) as popen, \
+             mock.patch.object(serial_gui_qt.os, 'environ', {'PATH': 'kept'}):
+            worker.run()
+        self.assertEqual(popen.call_args.kwargs.get('env'),
+                         {'PATH': 'kept', 'ANDES_ROOT': r'C:\Andestech\v532'})
+        plain = self.make_worker(events, lambda *a, **kw: FakeControlClient())
+        self.assertIsNone(plain.env_extra)
+        self.assertIsNone(plain.proc_args)
+        # 文案带 label，默认仍是「终端桥」。
+        self.assertIn('gdb 调试桥已启动', self.result(events)[1])
+
+    def test_pre_cmd_failure_blocks_bridge(self):
+        """pre_cmd 失败（如释放复位失败）：报错并中止，不拉桥。"""
+        events = queue.Queue()
+        worker = self.make_worker(events, lambda *a, **kw: (_ for _ in ()).throw(OSError('refused')),
+                                  pre_cmd=('python', ['burn.py', '--release-only']),
+                                  label='gdb 调试桥',
+                                  log_directory=str(Path(tempfile.mkdtemp()) / 'logs'))
+        fake = mock.Mock(returncode=3, stdout=b'can not open ch347', stderr=b'')
+        with mock.patch.object(serial_gui_qt.subprocess, 'run', return_value=fake) as run, \
+                mock.patch.object(serial_gui_qt.subprocess, 'Popen',
+                                  side_effect=AssertionError('must not spawn')):
+            worker.run()
+        run.assert_called_once()
+        ok, message, service = self.result(events)
+        self.assertFalse(ok)
+        self.assertIn('自动释放 CPU 复位失败', message)
+        self.assertIn('退出码 3', message)
+        self.assertIsNone(service)
+
+    def test_pre_cmd_program_args_pair_flattened(self):
+        """pre_cmd 为 (program, [args...]) 形态时须展开，内层列表不得被 str 成单参数。"""
+        events = queue.Queue()
+        worker = self.make_worker(events, lambda *a, **kw: (_ for _ in ()).throw(OSError('refused')),
+                                  pre_cmd=('python', ['burn.py', '--release-only']),
+                                  label='gdb 调试桥',
+                                  log_directory=str(Path(tempfile.mkdtemp()) / 'logs'))
+        fake = mock.Mock(returncode=1, stdout=b'released', stderr=b'')
+        with mock.patch.object(serial_gui_qt.subprocess, 'run', return_value=fake) as run, \
+                mock.patch.object(serial_gui_qt.subprocess, 'Popen',
+                                  side_effect=AssertionError('must not spawn')):
+            worker.run()
+        argv = run.call_args[0][0]
+        self.assertEqual(argv, ['python', 'burn.py', '--release-only'])
+        ok, _message, _service = self.result(events)
+        self.assertFalse(ok)  # pre_cmd 失败中止，桥未起；本用例只核 argv
+
+    def test_pre_cmd_success_runs_before_bridge(self):
+        """pre_cmd 成功：先跑前置命令再拉桥，成功文案不变。"""
+        events = queue.Queue()
+        order = []
+        state = {'calls': 0}
+
+        def factory(*a, **kw):
+            state['calls'] += 1
+            if state['calls'] < 2:
+                raise OSError('connection refused')
+            return FakeControlClient(ready=True)
+
+        worker = self.make_worker(events, factory,
+                                  pre_cmd=('python', ['burn.py']),
+                                  label='gdb 调试桥',
+                                  log_directory=str(Path(tempfile.mkdtemp()) / 'logs'))
+        fake = mock.Mock(returncode=0, stdout=b'Hart released', stderr=b'')
+
+        def fake_run(*a, **kw):
+            order.append('pre')
+            return fake
+
+        def fake_popen(*a, **kw):
+            order.append('bridge')
+            return FakeProc()
+
+        with mock.patch.object(serial_gui_qt.subprocess, 'run', side_effect=fake_run), \
+                mock.patch.object(serial_gui_qt.subprocess, 'Popen', side_effect=fake_popen):
+            worker.run()
+        self.assertEqual(order, ['pre', 'bridge'])
+        ok, message, service = self.result(events)
+        self.assertTrue(ok)
+        self.assertIn('gdb 调试桥已启动', message)
+
+    def test_pre_cmd_skipped_when_bridge_already_running(self):
+        """桥已在线直接接入：不跑 pre_cmd（不打扰运行中的会话）。"""
+        events = queue.Queue()
+        worker = self.make_worker(events, lambda *a, **kw: FakeControlClient(ready=True),
+                                  pre_cmd=('python', ['burn.py']))
+        with mock.patch.object(serial_gui_qt.subprocess, 'run',
+                               side_effect=AssertionError('must not run pre_cmd')), \
+                mock.patch.object(serial_gui_qt.subprocess, 'Popen',
+                                  side_effect=AssertionError('must not spawn')):
+            worker.run()
+        ok, message, service = self.result(events)
+        self.assertTrue(ok)
+        self.assertIn('已在运行', message)
+
+
+@unittest.skipUnless(HAVE_QT, 'PySide6 is required for workbench integration tests')
+class DbgBridgeOptionTests(unittest.TestCase):
+    """「启动终端桥」对话框的 gdb 调试桥选项：路线解析与僵尸桥回收。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        try:
+            import serial_bringup
+            cls.serial_bringup = serial_bringup
+        except ImportError:
+            raise unittest.SkipTest('serial_bringup unavailable')
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.bringup_win = Path(directory.name) / 'windows'
+        self.bringup_win.mkdir()
+        self.andes = Path(directory.name) / 'Andes'
+        self.andes.mkdir()
+        self.bat = self.bringup_win / 'icon_gdb_ch347.bat'
+        self.bat.write_text('rem fake\r\n', encoding='ascii')
+        self.elf = Path(directory.name) / 'a.elf'
+        self.elf.write_text('', encoding='ascii')
+
+    def patch_bringup(self, **attrs):
+        for name, value in attrs.items():
+            patcher = mock.patch.object(self.serial_bringup, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_route_setup_icon_ch347(self):
+        self.patch_bringup(DIE_BRINGUP_WIN=self.bringup_win,
+                           CH347_ANDES_ROOT=str(self.andes))
+        bat, proc_args, env_extra, params = serial_gui_qt._dbg_bridge_route_setup(
+            'icon_ch347', str(self.elf), '')
+        self.assertEqual(bat, self.bat)
+        self.assertEqual(proc_args, 'call "%s" "%s"' % (self.bat, self.elf))
+        self.assertEqual(env_extra, {'ANDES_ROOT': str(self.andes)})
+        self.assertEqual(params, {'route': 'icon_ch347', 'elf': str(self.elf),
+                                  'andes': str(self.andes)})
+
+    def test_route_setup_bare_connect_without_elf(self):
+        self.patch_bringup(DIE_BRINGUP_WIN=self.bringup_win,
+                           CH347_ANDES_ROOT=str(self.andes))
+        bat, proc_args, env_extra, params = serial_gui_qt._dbg_bridge_route_setup(
+            'icon_ch347', '', '')
+        self.assertEqual(proc_args, 'call "%s"' % self.bat)
+        self.assertEqual(env_extra, {'ANDES_ROOT': str(self.andes)})
+        self.assertEqual(params['elf'], '')
+
+    def test_route_setup_atom_ch347_resolves_via_repo_v542(self):
+        """ATOM 路线的 bat 属工程 compile_without_ide\v542（repo 定位），不在 die-bringup。"""
+        self.patch_bringup(CH347_ANDES_ROOT=str(self.andes))
+        repo = self.bringup_win.parent / 'atom_repo'
+        v542 = repo / 'ATOM_DIE' / 'validation' / 'c' / 'compile_without_ide' / 'v542'
+        v542.mkdir(parents=True)
+        atom_bat = v542 / 'gdb_wrapper_ch347.bat'
+        atom_bat.write_text('rem fake\r\n', encoding='ascii')
+        bat, proc_args, env_extra, params = serial_gui_qt._dbg_bridge_route_setup(
+            'atom_ch347', str(self.elf), '', repo=str(repo))
+        self.assertEqual(bat, atom_bat)
+        self.assertEqual(env_extra, {'ANDES_ROOT': str(self.andes)})
+        self.assertEqual(params, {'route': 'atom_ch347', 'elf': str(self.elf),
+                                  'andes': str(self.andes)})
+
+    def test_route_setup_jlink_needs_no_andes(self):
+        self.patch_bringup(DIE_BRINGUP_WIN=self.bringup_win,
+                           CH347_ANDES_ROOT=r'Q:\nonexistent\andes')
+        jlink = self.bringup_win / 'atom_jlink_debug.bat'
+        jlink.write_text('rem fake\r\n', encoding='ascii')
+        bat, proc_args, env_extra, params = serial_gui_qt._dbg_bridge_route_setup(
+            'atom_jlink', str(self.elf), r'Q:\ignored')
+        self.assertEqual(bat, jlink)
+        self.assertIsNone(env_extra)
+        self.assertEqual(params['andes'], '')
+
+    def test_route_setup_rejects_missing_bat_andes_elf(self):
+        self.patch_bringup(DIE_BRINGUP_WIN=self.bringup_win,
+                           CH347_ANDES_ROOT=r'Q:\nonexistent\andes')
+        with self.assertRaises(ValueError) as ctx:
+            serial_gui_qt._dbg_bridge_route_setup('icon_ch347', str(self.elf), '')
+        self.assertIn('ANDES_ROOT 不存在', str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            serial_gui_qt._dbg_bridge_route_setup('atom_ch347', '', str(self.andes),
+                                                  repo=r'Q:\no-such-repo')
+        self.assertIn('找不到', str(ctx.exception))
+        self.patch_bringup(CH347_ANDES_ROOT=str(self.andes))
+        with self.assertRaises(ValueError) as ctx:
+            serial_gui_qt._dbg_bridge_route_setup('icon_ch347', r'Q:\gone.elf', '')
+        self.assertIn('elf 不存在', str(ctx.exception))
+
+    def make_window(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        window = Workbench(persist=False,
+                           settings_path=Path(directory.name) / 'settings.json',
+                           port_provider=lambda: [])
+        self.addCleanup(window.close)
+        return window
+
+    def test_zombie_recycle_paths(self):
+        window = self.make_window()
+        br = self.serial_bringup
+        # 桥不在线：无事发生。
+        self.patch_bringup(bridge_online=lambda *a, **kw: False)
+        self.assertEqual(window._dbg_bridge_zombie_recycle(), (True, ''))
+        # gdb 会话进行中：直接接入，不碰桥。
+        self.patch_bringup(bridge_online=lambda *a, **kw: True,
+                           dbg_bridge_status=lambda *a, **kw: {'connected': True},
+                           dbg_bridge_stop=mock.Mock())
+        self.assertEqual(window._dbg_bridge_zombie_recycle(), (True, ''))
+        self.assertFalse(br.dbg_bridge_stop.called)
+        # 僵尸桥：停掉等端口释放。
+        self.patch_bringup(
+            bridge_online=mock.Mock(side_effect=[True, False]),
+            dbg_bridge_status=lambda *a, **kw: {'connected': False, 'instance': 'z9'},
+            dbg_bridge_stop=mock.Mock(return_value=True))
+        self.assertEqual(window._dbg_bridge_zombie_recycle(), (True, ''))
+        br.dbg_bridge_stop.assert_called_once_with(
+            br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL, 'z9')
+        # 停止失败：报错文案带控制口。
+        self.patch_bringup(
+            bridge_online=lambda *a, **kw: True,
+            dbg_bridge_status=lambda *a, **kw: {'connected': False, 'instance': 'z9'},
+            dbg_bridge_stop=mock.Mock(return_value=False))
+        ok, message = window._dbg_bridge_zombie_recycle()
+        self.assertFalse(ok)
+        self.assertIn('停止失败', message)
+        self.assertIn(str(br.DBG_BRIDGE_CONTROL), message)
+
+    def test_recycle_runtime_dir_isolated(self):
+        """指纹读写须走 _shell_runtime_dir；测试期 patch 到临时目录防污染真实 .runtime。"""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        runtime = Path(directory.name) / 'runtime'
+        runtime.mkdir()
+        patcher = mock.patch('serial_gui_qt._shell_runtime_dir', return_value=runtime)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        window = self.make_window()
+        expected = {'route': 'atom_ch347', 'elf': 'a.elf', 'andes': 'x'}
+        window._dbg_bridge_params_write(expected)
+        self.assertEqual(window._dbg_bridge_params_read(), expected)
+        # 损坏文件 → None。
+        (runtime / 'dbg_bridge_params.json').write_text('{broken', encoding='utf-8')
+        self.assertIsNone(window._dbg_bridge_params_read())
+
+    def test_recycle_restarts_bridge_on_param_change(self):
+        """桥在线、会话活着、但启动参数与期望不一致：先停旧桥再重拉。"""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        runtime = Path(directory.name) / 'runtime'
+        runtime.mkdir()
+        patcher = mock.patch('serial_gui_qt._shell_runtime_dir', return_value=runtime)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        (runtime / 'dbg_bridge_params.json').write_text(
+            json.dumps({'route': 'icon_ch347', 'elf': '', 'andes': 'same'}), encoding='utf-8')
+        window = self.make_window()
+        br = self.serial_bringup
+        expected = {'route': 'atom_ch347', 'elf': 'a.elf', 'andes': 'same'}
+        self.patch_bringup(
+            bridge_online=mock.Mock(side_effect=[True, False]),
+            dbg_bridge_status=lambda *a, **kw: {'connected': True, 'instance': 'old1'},
+            dbg_bridge_stop=mock.Mock(return_value=True))
+        self.assertEqual(window._dbg_bridge_zombie_recycle(expected=expected), (True, ''))
+        br.dbg_bridge_stop.assert_called_once_with(
+            br.BRIDGE_HOST, br.DBG_BRIDGE_CONTROL, 'old1')
+
+    def test_recycle_keeps_bridge_when_params_match(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        runtime = Path(directory.name) / 'runtime'
+        runtime.mkdir()
+        patcher = mock.patch('serial_gui_qt._shell_runtime_dir', return_value=runtime)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        expected = {'route': 'atom_ch347', 'elf': 'a.elf', 'andes': 'same'}
+        (runtime / 'dbg_bridge_params.json').write_text(json.dumps(expected), encoding='utf-8')
+        window = self.make_window()
+        br = self.serial_bringup
+        self.patch_bringup(
+            bridge_online=lambda *a, **kw: True,
+            dbg_bridge_status=lambda *a, **kw: {'connected': True, 'instance': 'live1'},
+            dbg_bridge_stop=mock.Mock())
+        self.assertEqual(window._dbg_bridge_zombie_recycle(expected=expected), (True, ''))
+        self.assertFalse(br.dbg_bridge_stop.called)
+
+    def test_recycle_attaches_without_fingerprint(self):
+        """无指纹文件（旧版桥/其他入口起的桥）：退回仅按会话死活判断。"""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        runtime = Path(directory.name) / 'runtime'
+        runtime.mkdir()
+        patcher = mock.patch('serial_gui_qt._shell_runtime_dir', return_value=runtime)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        window = self.make_window()
+        br = self.serial_bringup
+        self.patch_bringup(
+            bridge_online=lambda *a, **kw: True,
+            dbg_bridge_status=lambda *a, **kw: {'connected': True, 'instance': 'live1'},
+            dbg_bridge_stop=mock.Mock())
+        self.assertEqual(window._dbg_bridge_zombie_recycle(
+            expected={'route': 'atom_ch347', 'elf': 'a.elf', 'andes': 'x'}), (True, ''))
+        self.assertFalse(br.dbg_bridge_stop.called)
 
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 is required for workbench integration tests')

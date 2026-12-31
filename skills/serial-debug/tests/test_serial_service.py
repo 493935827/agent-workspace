@@ -642,6 +642,76 @@ class ReaderRobustnessTests(unittest.TestCase):
         self.assertIn('reader', self.service.last_error or '')
         gate.set()  # unblock so addCleanup can join the threads
 
+    def test_reader_survives_pyserial_close_race_typeerror(self):
+        """2026-10-27: pyserial win32 raises TypeError (not SerialException)
+        when a raced close() tore down the OVERLAPPED read() still references;
+        that used to kill the reader thread and with it the whole bridge."""
+        devices = [FakeSerial()]
+
+        def factory(*_):
+            device = FakeSerial()
+            devices.append(device)
+            return device
+
+        service = SerialService(port='FAKE', tcp=0, control=0,
+                                serial_factory=factory).start()
+        self.addCleanup(service.close)
+        client = Client(port=service.control_port)
+        self.addCleanup(client.close)
+        devices[0].input.put(
+            TypeError("byref() argument must be a ctypes instance, not 'NoneType'"))
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and len(devices) < 2:
+            time.sleep(.01)
+        self.assertGreaterEqual(len(devices), 2,
+                                'reader death never triggered the maintenance reconnect')
+        devices[1].input.put(b'recovered')
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if client.call('status')['rx_bytes_total'] >= 9:
+                break
+            time.sleep(.01)
+        status = client.call('status')
+        self.assertGreaterEqual(status['rx_bytes_total'], 9,
+                                'byte flow did not recover after the raced close')
+        self.assertTrue(status['connected'])
+        self.assertTrue(service._reader_thread.is_alive(),
+                        'the reader thread died from the close race')
+        self.assertFalse(service.stop.is_set(), 'the watchdog stopped a healthy bridge')
+
+    def test_device_close_waits_for_reader_to_leave_read(self):
+        """A serial.close issued while the reader sits inside device.read()
+        must park the reader first: closing mid-read is exactly the window
+        where pyserial win32 tears the shared OVERLAPPED out from under
+        read() (the 2026-10-27 reader death)."""
+        in_read = threading.Event()
+        gate = threading.Event()
+        original_read = self.device.read
+
+        def gated_read(size):
+            in_read.set()
+            gate.wait(5)
+            return original_read(size)
+
+        self.device.read = gated_read
+        self.assertTrue(in_read.wait(2), 'reader never entered device.read')
+        outcome = {}
+
+        def close_device():
+            outcome['status'] = self.client.call('serial.close')
+
+        thread = threading.Thread(target=close_device)
+        thread.start()
+        time.sleep(.3)
+        self.assertFalse(self.device.closed,
+                         'serial.close closed the device while the reader was '
+                         'still inside device.read()')
+        gate.set()
+        thread.join(3)
+        self.assertFalse(thread.is_alive(), 'serial.close never returned')
+        self.assertTrue(self.device.closed, 'serial.close never closed the device')
+        self.assertFalse(self.client.call('status')['connected'])
+
     def test_scan_reads_exclusively_never_concurrent_with_reader(self):
         lock = threading.Lock()
         stats = dict(active=0, max_active=0, scan_reads=0)

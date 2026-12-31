@@ -68,10 +68,21 @@ class StyleTests(unittest.TestCase):
         self.addCleanup(dispose_window, second)
         self.assertFalse(second.dark, 'saved light preference must override the dark default')
 
-    def test_tab_without_macro_match_is_not_consumed(self):
+    def test_tab_without_macro_match_is_consumed_without_focus_jump(self):
         window, _ = self.make_window()
         window.command.setText('不存在的宏名')
-        self.assertFalse(window.expand_macro(), 'no match must let Tab traverse focus')
+        # 2026-12-16 用户反馈：命令框内 Tab 跳焦点与宏展开冲突。新契约：Tab
+        # 始终被消费（不切焦点），无匹配时保持原文并提示。
+        self.assertTrue(window.complete_macro(), 'Tab in command box must never traverse focus')
+        self.assertEqual(window.command.text(), '不存在的宏名', 'no match keeps the typed text')
+
+    def test_tab_prefix_completes_unique_macro(self):
+        window, _ = self.make_window()
+        window.command.setText('sta')
+        self.assertTrue(window.complete_macro())
+        self.assertEqual(window.command.text(), 'status', 'unique prefix must complete the macro name')
+        self.assertTrue(window.complete_macro(), 'second Tab expands the completed name')
+        self.assertEqual(window.command.text(), 'status', 'name-only macro expands to itself')
 
     def test_tab_with_macro_match_expands(self):
         window, _ = self.make_window()

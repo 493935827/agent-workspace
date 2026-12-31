@@ -39,7 +39,7 @@ class SettingsLayoutTests(unittest.TestCase):
         window = self.make_window()
         self.addCleanup(window.close)
         self.assertEqual(list(window.settings_sections),
-                         ['display', 'files', '波特率', '提醒', '共享串口桥', '共享终端桥'])
+                         ['display', 'files', '波特率', '提醒', '共享串口桥', '共享终端桥', 'Bring-up'])
         self.assertIsInstance(window.modules[2][0], QScrollArea)
         self.assertEqual(window.inspector.tabText(2), '设置')
 
@@ -68,7 +68,7 @@ class SettingsLayoutTests(unittest.TestCase):
         """分区默认收起（像「设备信息」「命令宏」标签那样先折叠），点标题展开/再收起。"""
         window = self.make_window()
         self.addCleanup(window.close)
-        titles = ['显示', '日志文件', '波特率', '提醒', '共享串口桥', '共享终端桥']
+        titles = ['显示', '日志文件', '波特率', '提醒', '共享串口桥', '共享终端桥', 'Bring-up']
         self.assertEqual(list(window.settings_section_chrome), titles)
         for title in titles:
             header, body = window.settings_section_chrome[title]
@@ -96,7 +96,7 @@ class SettingsLayoutTests(unittest.TestCase):
         self.addCleanup(window.close)
         texts = [a.text() for a in window.more.menu().actions() if a.text()]
         self.assertEqual(texts,
-                         ['宏编辑器', '连接设置…', '关闭当前会话', '布局模块…', '关于工作台'])
+                         ['宏编辑器', '连接设置…', '关闭当前会话', 'Bring-up 控制台…', '布局模块…', '关于工作台'])
         for intruder in ('打开日志文件…', '条件提醒…', '开始持续日志…', '连接共享服务…',
                          '时间戳与文件设置…', '搜索选项…', '在线检测波特率…'):
             self.assertNotIn(intruder, texts)

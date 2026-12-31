@@ -223,8 +223,8 @@
       },
       "focus_border": {
         "token": "colorStrokeFocus2",
-        "description": "Primary visible focus stroke. Dark = VS Code focusBorder #0078D4. Light stays pure black.",
-        "light": "#000000",
+        "description": "Primary visible focus stroke. Dark = ember accent #E78A4E. Light = soft blue-gray #5A6472 (pure black read as a harsh thick border on light surfaces).",
+        "light": "#5a6472",
         "dark": "#e78a4e"
       },
       "focus_inner": {

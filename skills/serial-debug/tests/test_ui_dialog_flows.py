@@ -351,9 +351,9 @@ class StartShellDialogTests(WorkbenchCase):
         FakeShellWorker.instances = []
 
     def line_edits(self, dialog):
-        # 可编辑预设组合框自带一个内嵌 QLineEdit，只取对话框直接子级的三个：
-        # 共享 TCP / 控制 / 工作目录。
-        return [le for le in dialog.findChildren(QLineEdit) if le.parent() is dialog]
+        # 可编辑预设组合框自带一个内嵌 QLineEdit，只取对话框直接子级的前三个：
+        # 共享 TCP / 控制 / 工作目录（本地 gdb 桥字段追加在其后的 gdb elf/ANDES_ROOT）。
+        return [le for le in dialog.findChildren(QLineEdit) if le.parent() is dialog][:3]
 
     def test_rejects_same_ports(self):
         window = self.make_window()

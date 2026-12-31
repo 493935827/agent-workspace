@@ -19,12 +19,13 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal, QSize, QObject, QEvent, QRect, QByteArray
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtGui import (QAction, QColor, QFont, QKeySequence, QPalette,
-                           QTextCharFormat, QTextCursor, QTextDocument, QTextBlockFormat, QPainter, QIcon, QPixmap, QMouseEvent, QFocusEvent, QShortcut, QCursor)
+from PySide6.QtGui import (QAction, QColor, QFont, QFontMetrics, QKeySequence, QPalette,
+                           QTextCharFormat, QTextCursor, QTextDocument, QTextBlockFormat, QPainter, QIcon, QPixmap, QMouseEvent, QFocusEvent, QShortcut, QCursor,
+                           )
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
-    QStyleFactory, QTextEdit, QVBoxLayout, QWidget, QMessageBox, QToolButton, QMenuBar, QMenu, QTabBar, QTabWidget, QFormLayout, QFileDialog, QInputDialog, QLayout, QDialog, QDialogButtonBox)
+    QStyleFactory, QTextEdit, QVBoxLayout, QWidget, QMessageBox, QToolButton, QMenuBar, QMenu, QTabBar, QTabWidget, QFormLayout, QFileDialog, QInputDialog, QLayout, QDialog, QDialogButtonBox, QToolTip)
 
 
 class SessionTabBar(QTabBar):
@@ -79,6 +80,19 @@ def set_fluent_property(widget, name, value):
     widget.style().polish(widget)
     widget.update()
 
+
+def set_fluent_property_deep(widget, name, value):
+    """Set a style property and repolish all descendants.
+
+    Qt does not recalculate descendant-selector rules when an ancestor's
+    dynamic property changes, so rules like "#windowFrame[p=gold] #main" only
+    take effect after every descendant is repolished as well."""
+    set_fluent_property(widget, name, value)
+    for child in widget.findChildren(QWidget):
+        child.style().unpolish(child)
+        child.style().polish(child)
+    widget.update()
+
 # Original, consistent 24-unit outline SVG symbols; no external image dependencies.
 ICON_PATHS = {
     'status': '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
@@ -94,6 +108,7 @@ ICON_PATHS = {
     'trash': '<path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>',
     'save': '<path d="M4 3h13l4 4v14H3V3h1m3 0v7h10V3M7 21v-7h10v7"/>',
     'pause': '<path d="M7 5v14M17 5v14"/>',
+    'record': '<circle cx="12" cy="12" r="6"/>',
     'play': '<path d="m7 4 13 8-13 8z"/>',
     'more': '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
     'send': '<path d="m3 10 18-7-7 18-4-7-7-4 18-7M10 14l5-5"/>',
@@ -218,6 +233,60 @@ class DragMenuBar(QMenuBar):
 
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.actionAt(event.position().toPoint()) is None:
+            self.window().toggle_maximize()
+        else:
+            super().mouseDoubleClickEvent(event)
+
+
+class ImmersiveDragStatus(QWidget):
+    """状态栏兜底拖拽面：专注模式下标题栏条与页签行都被隐藏，窗口需要一个
+    常驻的拖动面。专注态下按住状态栏空白/文字处即可拖动窗口；普通态行为
+    不变（拖拽面仍由标题栏条与页签行承担）。"""
+
+    def mousePressEvent(self, event):
+        if (event.button() == Qt.MouseButton.LeftButton
+                and getattr(self.window(), 'immersive', False)):
+            begin_window_move(self, event)
+        else:
+            super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if (event.button() == Qt.MouseButton.LeftButton
+                and getattr(self.window(), 'immersive', False)):
+            self.window().toggle_maximize()
+        else:
+            super().mouseDoubleClickEvent(event)
+
+
+class DragBlankList(QListWidget):
+    """列表空白区（最后一项之下）左键拖动窗口：QQ/微信式的「列表空白即拖拽」。
+    按在有效条目上仍走原生选择逻辑，只有空白处才移交窗口移动；
+    Alt+滚轮切会话等事件路由不受影响（只接管 MouseButtonPress 空白分支）。"""
+
+    def mousePressEvent(self, event):
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.indexAt(event.position().toPoint()).row() < 0):
+            begin_window_move(self, event)
+            return
+        super().mousePressEvent(event)
+
+
+class ImmersiveTopEdge(QWidget):
+    """专注态顶部隐形拖拽条：标题栏隐藏后，窗口顶端仍是用户本能的抓取位置
+    （原生窗口的标题栏上缘惯例，Chrome/VS Code 同款层次：顶缘细条留给窗口
+    缩放，其下一段归拖动）。完全透明、只做命中区，厚度固定 8px 不随 UI 缩放；
+    仅专注模式且「隐藏标题栏」勾选时出现，普通态由标题条承担拖拽。作为窗口
+    （而非 centralWidget）的直接子件创建并 raise_()，确保压住 _ResizeHandle
+    之上的命中区；几何由 Preview._layout_immersive_top_edge 摆放。"""
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            begin_window_move(self, event)
+        else:
+            super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
             self.window().toggle_maximize()
         else:
             super().mouseDoubleClickEvent(event)
@@ -740,8 +809,14 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.log_zoom = 1.0
         self._wheel_zoom_delta = 0
         self.native_title = native_title
+        self.immersive = False
+        # 专注模式分模块开关：默认全隐（与旧行为一致），右键专注键可单独取舍
+        self.immersive_parts = {'title': True, 'tabs': True, 'sendbar': True, 'header': True, 'toolbar': True}
         if not native_title:
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
+            # 逐像素透明：圆角描边由 Qt 抗锯齿直接绘制，四角平滑闭合。
+            # setMask 硬裁剪会切掉描边弧线的抗锯齿过渡像素（角上断线/锯齿），弃用。
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowTitle('Serial Workbench — Qt 界面预览')
         self.resize(946, 531)
         self.setMinimumSize(900, 530)
@@ -839,6 +914,11 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         view_menu.addAction('切换浅色 / 深色', lambda: self.theme(not self.dark))
         view_menu.addAction('折叠 / 展开设备栏', lambda: self.set_sidebar_collapsed(not self.sidebar_collapsed), 'Ctrl+B')
         view_menu.addAction('折叠 / 展开右侧面板', lambda: self.set_inspector_collapsed(not self.inspector_collapsed), 'Ctrl+Shift+B')
+        # 专注模式快捷键直接挂在窗口上：进入专注态后菜单栏本身会被隐藏，
+        # 挂在菜单动作上的快捷键随之失效，必须独立注册。
+        view_menu.addAction('专注模式（隐藏标题栏/页签/发送栏，右键状态栏专注键可分模块取舍）', self.toggle_immersive)
+        immersive_shortcut = QShortcut(QKeySequence('Ctrl+Shift+H'), self)
+        immersive_shortcut.activated.connect(self.toggle_immersive)
         tools_menu = menu.addMenu('工具(&T)')
         tools_menu.addAction('宏编辑器', self.toggle_editor)
         tools_menu.addAction('暂停接收 / 恢复接收', self.toggle_pause)
@@ -875,6 +955,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         add_tab.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.tabs.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         tab_row = row(self.tabs, add_tab, None, margins=(0, 0, 8, 0), spacing=4, host=DragStrip)
+        self.tab_row = tab_row
         tab_row.setObjectName('tabs')
         tab_row.setFixedHeight(30)
         workspace_layout.addWidget(tab_row)
@@ -892,6 +973,36 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.encoding.currentTextChanged.connect(lambda _: self.update_state())
         if not self.native_title:
             self.resize_controller = FramelessWindowController(self)
+            # 专注态标题条隐藏后，窗口顶端留一条隐形拖拽条（ImmersiveTopEdge）。
+            # 必须在 FramelessWindowController 之后创建（同为窗口子件，后创建者
+            # 层级在上），显示时再 raise_() 兜底，保证命中区压住缩放柄。
+            self.immersive_top_edge = ImmersiveTopEdge(self)
+            self.immersive_top_edge.setObjectName('immersiveTopEdge')
+            self.immersive_top_edge.setFixedHeight(8)
+            self.immersive_top_edge.hide()
+        self._apply_rounded_corners()
+
+    def _apply_rounded_corners(self):
+        """四角圆弧与描边：①Win11 DWM 原生圆角（DWMWCP_ROUND，物理控制台生效；RDP 会话
+        DWM 整体禁用圆角渲染，属性写进去也不显示）；②DWMWA_BORDER_COLOR=COLOR_NONE
+        关掉系统 1px 边框线（黑色系统线与 QSS 描边叠加成粗线）。圆角兜底靠窗口
+        WA_TranslucentBackground 逐像素透明（__init__ 设置）：圆角与描边由 Qt 抗锯齿
+        一次画成，四角平滑闭合，不依赖 DWM、无需 setMask——硬裁剪会把描边弧线的
+        抗锯齿过渡像素切掉，四角断线/锯齿；最大化/全屏由 QSS [maximized] 转直角。"""
+        if sys.platform == 'win32':
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                preference = ctypes.c_int(2)  # DWMWCP_ROUND
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, 33, ctypes.byref(preference), ctypes.sizeof(preference))  # DWMWA_WINDOW_CORNER_PREFERENCE
+                none_color = ctypes.c_uint(5)  # DWMWA_COLOR_NONE
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, 34, ctypes.byref(none_color), ctypes.sizeof(none_color))  # DWMWA_BORDER_COLOR
+            except Exception:
+                pass
+
+    _corner_radius = 10
 
     def _build_sidebar(self):
         self.sidebar_host = QWidget()
@@ -930,7 +1041,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.new_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.new_button.setProperty('iconName', 'plus')
         side.addWidget(self.new_button)
-        self.devices = QListWidget()
+        self.devices = DragBlankList()  # 列表空白区（条目之下）可拖动窗口
         self.devices.setAccessibleName('设备会话')
         self.devices.setIconSize(QSize(8, 8))
         self.devices.setSpacing(2)
@@ -978,8 +1089,10 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         more_menu.addSeparator()
         more_menu.addAction('关于预览', self.about)
         self.more.setMenu(more_menu)
-        header = row(identity, None, self.connect_btn, self.more, margins=(10, 6, 6, 4), spacing=2)
+        # Chrome 式空白即拖：连接/更多按钮自己吃事件，标题文字与空隙处拖动窗口
+        header = row(identity, None, self.connect_btn, self.more, margins=(10, 6, 6, 4), spacing=2, host=DragStrip)
         header.setFixedHeight(52)
+        self.header_row = header  # 专注模式「会话信息条」开关的作用对象
         content.addWidget(header)
         # Log toolbar: search, type filters, follow and pause — small on purpose.
         self.search = QLineEdit()
@@ -1022,9 +1135,10 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         for t in (self.clear_btn, self.save_btn, self.auto_scroll, self.pause_tool):
             t.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             t.setFixedSize(28, 24)
+        # 含 header：可交互控件自吃事件，过滤 chip 与右侧按钮之间的空隙可拖窗口
         toolbar = row(self.search, self.match_count, chips, None, self.clear_btn, self.save_btn,
                       self.auto_scroll, self.pause_tool,
-                      margins=(6, 2, 8, 2), spacing=6)
+                      margins=(6, 2, 8, 2), spacing=6, host=DragStrip)
         toolbar.setObjectName('logToolbar')
         toolbar.setFixedHeight(28)
         content.addWidget(toolbar)
@@ -1081,7 +1195,8 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.encoding.setToolTip('HEX 模式下输入按十六进制字节发送，如: 01 A2 0B')
         self.send_button = button('发送 (Enter)', self.send, True)
         self.send_button.setProperty('iconName', 'send')
-        send_row = row(self.mode, self.command, self.history_button, self.ending, self.encoding, self.send_button, spacing=6, margins=(4, 4, 2, 2))
+        send_row = row(self.mode, self.command, self.history_button, self.ending, self.encoding, self._build_send_macro_button(), self.send_button, spacing=6, margins=(4, 4, 2, 2))
+        self.send_row = send_row
         send_row.layout().setStretch(1, 1)
         content.addWidget(send_row)
         self.body_splitter.addWidget(main)
@@ -1134,7 +1249,9 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         ml = QVBoxLayout(macro_tab)
         ml.setContentsMargins(8, 8, 8, 8)
         ml.setSpacing(4)
+        self.record_button = tool('record', '录制宏：记录输入框发送的命令，再点一次停止并保存', self.toggle_macro_recording)
         header = row(label('命令宏', 'heading'), None,
+                     self.record_button,
                      tool('edit', '批量编辑器', self.toggle_editor),
                      tool('plus', '新增宏', self.add_macro), spacing=2)
         for b in header.findChildren(QToolButton):
@@ -1145,6 +1262,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.macro_list.setObjectName('macroList')
         ml.addWidget(self.macro_list, 1)
         self.rebuild_macro_list()
+        self.macro_list.currentRowChanged.connect(self.strip_macro_pick)
         actions = row(button('运行', self.run_selected_macro),
                       button('编辑', lambda: self.edit_macro_dialog()),
                       button('删除', self.delete_macro),
@@ -1259,7 +1377,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         settings_layout.addStretch()
         self.inspector.addTab(scroll, '设置')
 
-    def _build_strip(self, icon_name, tooltip, callback, object_name):
+    def _build_strip(self, icon_name, tooltip, callback, object_name, extra=None):
         strip = QWidget()
         strip.setObjectName(object_name)
         layout = QVBoxLayout(strip)
@@ -1275,6 +1393,8 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         expand.setToolTip(tooltip)
         expand.clicked.connect(callback)
         layout.addWidget(expand)
+        if extra is not None:
+            layout.addWidget(extra)
         layout.addStretch()
         return strip
 
@@ -1294,8 +1414,17 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.log_zoom_combo.addItems([f'{n}%' for n in (50, 75, 100, 125, 150, 175, 200, 250, 300)])
         self.log_zoom_combo.setCurrentText('100%')
         self.log_zoom_combo.currentTextChanged.connect(lambda text: self.set_log_zoom(int(text.rstrip('%'))))
+        self.immersive_button = QToolButton()
+        self.immersive_button.setText('专注')
+        self.immersive_button.setCheckable(True)
+        self.immersive_button.setAccessibleName('专注模式')
+        self.immersive_button.setToolTip('隐藏标题栏、页签与发送栏（右键可单独选择隐藏哪些模块，Ctrl+Shift+H 恢复；专注态下按住状态栏空白处或窗口顶部边缘可拖动窗口，Alt+左键任意位置可拖动）')
+        self.immersive_button.clicked.connect(lambda checked: self.set_immersive(checked))
+        self.immersive_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.immersive_button.customContextMenuRequested.connect(lambda _pos: self.show_immersive_menu())
         status = row(self.state, self.stats, None, self.status_encoding, label('界面', 'muted'),
-                     self.zoom_combo, label('日志', 'muted'), self.log_zoom_combo, margins=(12, 2, 12, 2), spacing=14)
+                     self.zoom_combo, label('日志', 'muted'), self.log_zoom_combo, self.immersive_button,
+                     margins=(12, 2, 12, 2), spacing=14, host=ImmersiveDragStatus)
         status.setObjectName('status')
         status.setFixedHeight(23)
         outer.addWidget(status)
@@ -1304,7 +1433,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         # Always scale from the 100% baseline, avoiding rounding drift.
         self._scale_metrics = []
         for widget in self.findChildren(QWidget):
-            if widget.isWindow() or isinstance(widget, _ResizeHandle):
+            if widget.isWindow() or isinstance(widget, (_ResizeHandle, ImmersiveTopEdge)):
                 continue
             self._scale_metrics.append((widget, widget.minimumSize(), widget.maximumSize()))
         self._layout_metrics = []
@@ -1316,8 +1445,53 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self._zoom_ready = True
 
     def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Wheel and watched is getattr(self, 'strip_macro_btn', None):
+            delta = event.angleDelta().y()
+            if delta:
+                self.strip_macro_wheel(1 if delta < 0 else -1)
+                event.accept()
+                return True
         if event.type() == QEvent.Type.Resize and watched is self.logs:
             self._position_badge()
+        if event.type() == QEvent.Type.Resize and watched is self:
+            # 顶部隐形拖拽条跟随窗口尺寸重摆（几何手动管理，见 _layout_immersive_top_edge）
+            self._layout_immersive_top_edge()
+        if (event.type() == QEvent.Type.MouseButtonPress
+                and not self.native_title
+                and event.button() == Qt.MouseButton.LeftButton
+                and event.modifiers() & Qt.KeyboardModifier.AltModifier
+                and isinstance(watched, QWidget)
+                and watched.window() is self
+                and not isinstance(watched, _ResizeHandle)):
+            # Alt+左键 = 窗口内任意位置拖动窗口：与 Alt+滚轮切会话同一修饰键
+            # 语义（窗口级 Alt 操作，普通/专注两态均可用）。专注模式下占面积
+            # 主体的日志区、检查器、宏编辑器都能直接抓起窗口；弹窗与菜单的
+            # window() 不是本窗，天然不受影响；窗口边缘缩放柄（_ResizeHandle）
+            # 留给窗口缩放，不被 Alt 抢走。
+            begin_window_move(watched, event)
+            event.accept()
+            return True
+        # 专注模式下页签行已隐藏，悬停会话标题（身份行与 副标题）裸滚轮兜底切会话
+        title_hover = (getattr(self, 'immersive', False)
+                       and watched in (getattr(self, 'title', None), getattr(self, 'subtitle', None)))
+        if (event.type() == QEvent.Type.Wheel and isinstance(watched, QWidget)
+                and watched.window() is self
+                and (event.modifiers() & Qt.KeyboardModifier.AltModifier
+                     or watched is self.devices or self.devices.isAncestorOf(watched)
+                     or title_hover)):
+            # Alt+滚轮任意区域切会话；设备列表裸滚轮同效；专注态下会话标题裸滚轮同效。
+            # 日志区 Ctrl+滚轮留给日志字号缩放（ 331 行既有契约），不抢。
+            delta = event.angleDelta().y()
+            if delta:
+                self.cycle_session(1 if delta < 0 else -1)
+                event.accept()
+                return True
+        if (event.type() == QEvent.Type.FocusOut and watched is self.command
+                and getattr(self, 'immersive', False)):
+            QTimer.singleShot(200, self._maybe_rehide_sendbar)
+        if (event.type() == QEvent.Type.FocusOut and watched is self.search
+                and getattr(self, 'immersive', False)):
+            QTimer.singleShot(200, self._maybe_rehide_toolbar)
         if (event.type() == QEvent.Type.KeyPress and watched is self.command
                 and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier | Qt.KeyboardModifier.ShiftModifier)):
             if event.key() == Qt.Key.Key_Up:
@@ -1484,8 +1658,13 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             b.setAccessibleName('还原' if self.isMaximized() else '最大化')
             b.setToolTip(b.accessibleName())
         if self.centralWidget():
-            set_fluent_property(self.centralWidget(), 'windowActive', self.isActiveWindow())
-            set_fluent_property(self.centralWidget(), 'maximized', self.isMaximized() or self.isFullScreen())
+            frame = self.centralWidget()
+            set_fluent_property(frame, 'windowActive', self.isActiveWindow())
+            # Qt 6.12 起 QWidget 自带只读元属性 maximized 且与真实状态不同步，
+            # 动态同名属性会被静默拒绝、QSS 选择器永不命中，故改用专名。
+            is_max = self.isMaximized() or self.isFullScreen()
+            if bool(frame.property('winMaximized')) != is_max:
+                set_fluent_property_deep(frame, 'winMaximized', is_max)
 
     def clear_log(self):
         self.sessions[self.active]['history'].clear()
@@ -1649,6 +1828,151 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
     def run_selected_macro(self):
         self.run_macro_command(self.macro_list.currentRow())
 
+    # ---- 宏录制：录制输入框发送的命令，停止时命名保存 ----
+
+    def toggle_macro_recording(self):
+        if getattr(self, 'recording', False):
+            self.finish_macro_recording()
+            return
+        self.recording = True
+        self.recorded_lines = []
+        self.record_buffer = ''
+        self.record_button.setIcon(icon('record', '#e5484d'))
+        self.record_button.setAccessibleName('停止录制宏')
+        self.record_button.setToolTip('录制中：0 条命令，再点一次停止并保存（取消命名则丢弃）')
+
+    def capture_record(self, text):
+        if not getattr(self, 'recording', False):
+            return
+        lines = [l for l in (s.strip() for s in text.splitlines()) if l]
+        self.recorded_lines.extend(lines)
+        self.record_button.setToolTip(f'录制中：{len(self.recorded_lines)} 条命令，再点一次停止并保存（取消命名则丢弃）')
+
+    def capture_record_direct(self, value):
+        # 直接发送模式录制：按键流按 Enter 断行重组成命令行，与命令模式的
+        # 「一条一行」对齐（重放由 run_commands 补行尾，录制时不存 Enter 本身）。
+        # 退格编辑半行；Ctrl+C 放弃半行并独立成条（重放即发中断字节）；
+        # 粘贴里跨行的 \r\n 同样按行拆分。
+        if not getattr(self, 'recording', False):
+            return
+        buffer = getattr(self, 'record_buffer', '')
+        for ch in value:
+            if ch == '\x7f' or ch == '\x08':
+                buffer = buffer[:-1]
+            elif ch == '\x03':
+                buffer = ''
+                self.recorded_lines.append('\x03')
+            elif ch in '\r\n':
+                if buffer:
+                    self.recorded_lines.append(buffer)
+                    buffer = ''
+            else:
+                buffer += ch
+        self.record_buffer = buffer
+        self.record_button.setToolTip(f'录制中：{len(self.recorded_lines)} 条命令，再点一次停止并保存（取消命名则丢弃）')
+
+    def finish_macro_recording(self):
+        lines = list(getattr(self, 'recorded_lines', []))
+        self._reset_recording()
+        if not lines:
+            QMessageBox.information(self, '录制宏', '本次未录制到任何命令。')
+            return
+        name, ok = QInputDialog.getText(self, '保存录制的宏', f'共 {len(lines)} 条命令，宏名称：')
+        if not ok:
+            return
+        name = name.strip()
+        if not name or any(n == name for n, _ in self.macros):
+            QMessageBox.warning(self, '录制宏', '名称不能为空或与其他宏重复，录制内容已丢弃。')
+            return
+        self.macros.append((name, '录制宏'))
+        if hasattr(self, 'named_macros'):
+            self.named_macros[name] = '\n'.join(lines)
+        self.rebuild_macro_list()
+        self.macro_list.setCurrentRow(len(self.macros)-1)
+        if hasattr(self, 'persist_macros'):
+            self.persist_macros()
+
+    def _reset_recording(self):
+        self.recording = False
+        self.recorded_lines = []
+        self.record_buffer = ''
+        self.record_button.setIcon(icon('record'))
+        self.record_button.setAccessibleName('录制宏')
+        self.record_button.setToolTip('录制宏：记录输入框发送的命令，再点一次停止并保存')
+
+    # ---- 发送栏方形「宏」按钮：实时显示当前宏名，滚轮选择，单击运行 ----
+
+    def _build_send_macro_button(self):
+        self.strip_macro_btn = QToolButton()
+        self.strip_macro_btn.setObjectName('sendMacroButton')
+        self.strip_macro_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.strip_macro_btn.setFixedSize(30, 30)
+        self.strip_macro_btn.setText('宏')
+        self.strip_macro_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.strip_macro_btn.setAccessibleName('使用宏')
+        self.strip_macro_btn.setToolTip('使用宏：滚轮选择宏，单击运行')
+        self.strip_macro_btn.installEventFilter(self)
+        self.strip_macro_btn.clicked.connect(self.strip_macro_run)
+        self.strip_macro_index = 0
+        return self.strip_macro_btn
+
+    def _fit_macro_label(self, name):
+        # 方形小按钮内尽量显示宏名：先缩字号（默认 6.75pt×缩放 → 最低 5pt），
+        # 仍放不下就只显示放得下的前面几个字符（完整宏名始终在 tooltip 里）。
+        # 旧实现用 ElideMiddle 中部省略，长名会被压成只剩「…」什么都看不出来；
+        # 可用宽度也要扣掉 QSS 的圆角按钮内边距与边框，否则省略后仍会被裁掉。
+        btn = self.strip_macro_btn
+        font = QFont(btn.font())
+        base_size = max(4.5, 6.75 * self.ui_scale)
+        # 扣掉 #sendMacroButton 的 1px 横向内边距 + 1px 边框（QSS 会再按缩放放大）
+        avail = max(8, btn.width() - round(4 * self.ui_scale))
+        size = base_size
+        metrics = QFontMetrics(font)
+        while True:
+            font.setPointSizeF(size)
+            metrics = QFontMetrics(font)
+            if metrics.horizontalAdvance(name) <= avail or size <= 4.5:
+                break
+            size = max(4.5, size - 0.5)
+        btn.setFont(font)
+        if metrics.horizontalAdvance(name) <= avail:
+            return name
+        prefix = ''
+        for ch in name:
+            if metrics.horizontalAdvance(prefix + ch) > avail:
+                break
+            prefix += ch
+        return prefix or name[:1]
+
+    def strip_macro_wheel(self, direction):
+        if not self.macros:
+            QToolTip.showText(QCursor.pos(), '暂无宏：先在右侧「命令宏」页新增', self.strip_macro_btn)
+            return
+        self.strip_macro_index = (self.strip_macro_index + direction) % len(self.macros)
+        self.macro_list.setCurrentRow(self.strip_macro_index)
+        self.strip_macro_sync()
+
+    def strip_macro_pick(self, index):
+        self.strip_macro_index = index if 0 <= index < len(self.macros) else 0
+        self.strip_macro_sync()
+
+    def strip_macro_sync(self):
+        if not hasattr(self, 'strip_macro_btn'):
+            return
+        if 0 <= self.strip_macro_index < len(self.macros):
+            name = self.macros[self.strip_macro_index][0]
+            self.strip_macro_btn.setText(self._fit_macro_label(name))
+            self.strip_macro_btn.setToolTip(f'使用宏：{name}\n滚轮选择宏，单击运行')
+        else:
+            self.strip_macro_btn.setText('宏')
+            self.strip_macro_btn.setToolTip('使用宏：滚轮选择宏，单击运行（暂无宏）')
+
+    def strip_macro_run(self):
+        if not self.macros:
+            QToolTip.showText(QCursor.pos(), '暂无宏：先在右侧「命令宏」页新增', self.strip_macro_btn)
+            return
+        self.run_macro_command(self.strip_macro_index)
+
     def rerender(self):
         for i, view in enumerate(self.views):
             view.clear()
@@ -1707,9 +2031,19 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         stylesheet = f"""
             QWidget {{ color: {c['text_primary']}; font-family: 'Microsoft YaHei UI'; font-size: 7pt; }}
             QMainWindow, #sidebar, #sidebarHost, #inspectorHost, #tabs, #status, #top {{ background: {c['surface_secondary']}; }}
-            #windowFrame {{ background: {c['surface_secondary']}; border: 1px solid {c['border_primary']}; }}
+            #windowFrame {{ background: {c['surface_secondary']}; border: 1px solid {c['border_primary']}; border-radius: {self._corner_radius}px; }}
             #windowFrame[windowActive="true"] {{ border-color: {c['focus_border']}; }}
-            #windowFrame[maximized="true"] {{ border: none; }}
+            #windowFrame[winMaximized="true"] {{ border: none; border-radius: 0px; }}
+            /* 专注态顶部隐形拖拽条：纯命中区，绝不画任何背景 */
+            #immersiveTopEdge {{ background: transparent; border: none; }}
+            #windowFrame[immersive="true"] #leftStrip, #windowFrame[immersive="true"] #sidebarHost {{ border-top-left-radius: {self._corner_radius}px; }}
+            #windowFrame[immersive="true"] #main {{ border-top-left-radius: {self._corner_radius}px; border-top-right-radius: {self._corner_radius}px; }}
+            #windowFrame[immersive="true"] #inspectorHost, #windowFrame[immersive="true"] #inspector {{ border-top-right-radius: {self._corner_radius}px; }}
+            /* 检查器折叠时右侧全高 #rightStrip(「<」展开手柄条)顶到窗口右缘,沉浸态
+            隐藏标题行后其方角背景会平铺进 TR 角、盖掉描边弧线(2026-12-22 实机取证:
+            「右上角粗线不闭合」)——与 leftStrip 的 TL 角修复同类,补 TR 圆角让出弧线。 */
+            #windowFrame[immersive="true"] #rightStrip {{ border-top-right-radius: {self._corner_radius}px; }}
+            #windowFrame[winMaximized="true"] #leftStrip, #windowFrame[winMaximized="true"] #sidebarHost, #windowFrame[winMaximized="true"] #main, #windowFrame[winMaximized="true"] #inspectorHost, #windowFrame[winMaximized="true"] #inspector, #windowFrame[winMaximized="true"] #rightStrip {{ border-radius: 0px; }}
             #main, #inspector::pane {{ background: {c['canvas_background']}; }}
             QScrollArea#settingsScroll {{ background: {c['canvas_background']}; border: none; }}
             #settingsViewport, #settingsBody {{ background: {c['canvas_background']}; }}
@@ -1741,6 +2075,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             QPushButton[fluentAppearance="primary"]:pressed {{ background: {c['brand_background_pressed']}; }}
             QPushButton:disabled, QPushButton[fluentAppearance="primary"]:disabled, QComboBox:disabled, QToolButton:disabled {{ color: {c['text_disabled']}; background: {c['surface_disabled']}; border-color: {c['border_disabled']}; }}
             QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px 5px; font-size: 6.75pt; }}
+            #sendMacroButton {{ padding: 0 1px; }}
             #leftStrip QToolButton, #rightStrip QToolButton {{ padding: 0; }}
             #newSessionTab {{ padding: 0; border-radius: 12px; }}
             QToolButton[nativeCaptionHover="true"] {{ background: {c['surface_background_hover']}; }}
@@ -1751,6 +2086,8 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             QToolButton[pauseAction="true"]:checked {{ background: {c['warning_background']}; color: {c['warning_foreground']}; border-color: {c['warning_border']}; }}
             QLineEdit {{ background: {c['surface_background']}; border: 1px solid {c['border_primary']}; border-radius: 4px; padding: 4px; selection-background-color: {c['selection_strong_background']}; selection-color: {c['selection_strong_foreground']}; }}
             QPlainTextEdit {{ background: {c['canvas_background']}; border: 1px solid {c['border_primary']}; border-radius: 4px; padding: 4px; selection-background-color: {c['selection_strong_background']}; selection-color: {c['selection_strong_foreground']}; }}
+        /* 日志区无边框：行号栏子控件叠在圆角边框上会把矩形切成不闭合的孤线（左缘/底部悬空线） */
+        QPlainTextEdit#serialLog {{ border: none; border-radius: 0px; }}
             QPlainTextEdit {{ font-family: Consolas; font-size: 8pt; padding: 4px 2px; }}
             QLineEdit:disabled {{ color: {c['text_disabled']}; background: {c['surface_disabled']}; }}
             QPushButton:focus, QToolButton:focus, QComboBox:focus, QLineEdit:focus, QPlainTextEdit:focus, QListWidget:focus {{ border: 1px solid {c['focus_border']}; }}
@@ -1793,6 +2130,8 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             name = w.property('iconName')
             if name:
                 w.setIcon(icon(name, c['text_on_brand'] if w.property('fluentAppearance')=='primary' else c['text_secondary']))
+        if getattr(self, 'recording', False) and hasattr(self, 'record_button'):
+            self.record_button.setIcon(icon('record', '#e5484d'))
         if hasattr(self, 'new_button') and self.new_button.defaultAction() is not None:
             self.new_button.defaultAction().setIcon(icon('plus', c['text_secondary']))
         for w in self.findChildren(QLabel):
@@ -2053,6 +2392,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             ending = {'CR': '\r', 'LF': '\n', 'CRLF': '\r\n'}[self.ending.currentText()]
             sent = self.dispatch_command(text + ending)
         if sent:
+            self.capture_record(text)
             self.command.clear()
 
     def direct_send(self, index, value):
@@ -2061,6 +2401,7 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
             # Mirror the real workbench: per-key TX records are opt-in.
             if self.show_keybytes.isChecked():
                 self.append(index, 'TX', f'按键字节  {value.encode("utf-8").hex(" ")}  {value!r}', 'text_primary')
+            self.capture_record_direct(value)
 
     def browse_history(self, direction):
         if self.active < 0:
@@ -2100,8 +2441,93 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
         self.command.setFocus()
 
     def focus_command(self):
+        if getattr(self, 'immersive', False) and self.immersive_parts.get('sendbar', True):
+            self.send_row.setVisible(True)
         self.command.setFocus()
         self.command.selectAll()
+
+    def _maybe_rehide_sendbar(self):
+        if (getattr(self, 'immersive', False) and self.immersive_parts.get('sendbar', True)
+                and not self.command.hasFocus()):
+            self.send_row.hide()
+
+    def _maybe_rehide_toolbar(self):
+        if (getattr(self, 'immersive', False) and self.immersive_parts.get('toolbar', True)
+                and not self.search.hasFocus()):
+            self.search_row.hide()
+
+    def toggle_immersive(self):
+        self.set_immersive(not self.immersive)
+
+    def set_immersive(self, on):
+        on = bool(on)
+        if on == getattr(self, 'immersive', False):
+            return
+        self.immersive = on
+        self._apply_immersive_visibility()
+        # 沉浸态下标题条/页签行被隐藏，顶层内容面板会顶到窗口圆角；QSS 依据
+        # 该属性给贴角面板加同半径圆角，避免方角背景盖掉 #windowFrame 的弧线。
+        frame = self.centralWidget()
+        if frame is not None:
+            set_fluent_property_deep(frame, 'immersive', on)
+        button = getattr(self, 'immersive_button', None)
+        if button is not None:
+            button.blockSignals(True)
+            button.setChecked(on)
+            button.blockSignals(False)
+
+    def _apply_immersive_visibility(self):
+        parts = getattr(self, 'immersive_parts', {})
+        self.title_strip.setVisible(not (self.immersive and parts.get('title', True)))
+        self.tab_row.setVisible(not (self.immersive and parts.get('tabs', True)))
+        self.send_row.setVisible(not (self.immersive and parts.get('sendbar', True)))
+        self.header_row.setVisible(not (self.immersive and parts.get('header', True)))
+        self.search_row.setVisible(not (self.immersive and parts.get('toolbar', True)))
+        # 标题栏隐藏后，顶部隐形拖拽条顶上；标题栏可见时让位（避免重复命中区）
+        edge = getattr(self, 'immersive_top_edge', None)
+        if edge is not None:
+            edge.setVisible(bool(self.immersive and parts.get('title', True)))
+            if not edge.isHidden():
+                edge.raise_()
+                self._layout_immersive_top_edge()
+
+    def _layout_immersive_top_edge(self):
+        edge = getattr(self, 'immersive_top_edge', None)
+        if edge is None:
+            return
+        width, height = self.width(), self.height()
+        corner = min(FramelessWindowController.CORNER_SIZE, max(0, width // 2), max(0, height // 2))
+        # 顶缘细条（EDGE_SIZE=6px）留给「上」缩放柄，四角 CORNER_SIZE 让给对角
+        # 缩放——Chrome 同款层次；拖拽条从缩放条下沿起横贯中间整宽。
+        top = FramelessWindowController.EDGE_SIZE
+        edge.setGeometry(corner, top, max(0, width - 2 * corner), edge.height())
+
+    def set_immersive_part(self, part, on):
+        # 模块键限定五块之一；专注关着时只记账，下次进入按新配置生效
+        if part not in ('title', 'tabs', 'sendbar', 'header', 'toolbar'):
+            return
+        self.immersive_parts[part] = bool(on)
+        if getattr(self, 'immersive', False):
+            self._apply_immersive_visibility()
+
+    def show_immersive_menu(self):
+        menu = QMenu(self)
+        for key, text in (('title', '隐藏标题栏'), ('tabs', '隐藏会话页签'),
+                          ('header', '隐藏会话信息条'), ('toolbar', '隐藏日志工具行'),
+                          ('sendbar', '隐藏发送栏')):
+            action = menu.addAction(text)
+            action.setCheckable(True)
+            action.setChecked(self.immersive_parts.get(key, True))
+            action.toggled.connect(lambda checked, key=key: self.set_immersive_part(key, checked))
+        menu.exec(QCursor.pos())
+        menu.deleteLater()
+
+    def cycle_session(self, step):
+        count = self.devices.count()
+        if count < 2:
+            return
+        current = self.devices.currentRow() if self.devices.currentRow() >= 0 else 0
+        self.devices.setCurrentRow((current + step) % count)
 
     def toggle_pause(self, paused=None):
         self.paused = not self.paused if paused is None else bool(paused)
@@ -2153,12 +2579,16 @@ class Preview(WindowsSnapLayoutWindowMixin, QMainWindow):
                 self.dispatch_command(command.strip() + '\r')
 
     def open_search(self):
+        # 专注态且工具行在隐藏清单时，Ctrl+F 临时唤出搜索框，收尾口径同发送栏
+        if getattr(self, 'immersive', False) and self.immersive_parts.get('toolbar', True):
+            self.search_row.setVisible(True)
         self.search.setFocus()
         self.search.selectAll()
 
     def close_search(self):
         self.search.clear()
         self.views[self.active].setFocus()
+        self._maybe_rehide_toolbar()
 
     def find(self):
         if self.active < 0:

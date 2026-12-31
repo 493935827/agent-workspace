@@ -5,6 +5,10 @@ windows/logs/
 windows/serial_config.local.psd1
 scripts/serial_qt_settings*.json
 scripts/logs/
+scripts/.runtime/
 build/
 dist/
 *.spec
+windows/*.exe
+windows/serial_bringup_settings.json
+windows/serial_qt_settings*.json

@@ -38,7 +38,7 @@
 ## 状态与交互
 
 - 每个可交互控件覆盖 rest / hover / pressed / focus / checked / disabled 状态（见生成 QSS）。
-- **焦点可见**：`:focus` 使用 `focus_border`（浅色纯黑 / 深色 `#e78a4e`），不依赖 hover。
+- **焦点可见**：`focus_border`（浅色蓝灰 `#5a6472` / 深色 `#e78a4e`），不依赖 hover。
 - **无效输入**：对话框校验失败使用行内红色提示（`Workbench.inline_form_error`），保留已输入值、对话框不关闭；错误文本用 `role="danger"` 标签。
 - **状态栏错误**：`report_error` 在状态栏以 danger 色保持 8 秒（防止被 30ms 轮询覆盖），同时写入日志 ERROR 记录。
 - 键盘优先：Tab 仅在命中宏时用于展开，否则保持焦点遍历；快捷键全集见「查看」菜单。

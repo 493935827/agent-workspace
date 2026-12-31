@@ -1,6 +1,6 @@
 # 项目进度
 
-最后更新：2026-12-29 15:25（Asia/Hong_Kong）
+最后更新：2026-12-31 11:35（Asia/Shanghai）
 
 ## 当前概况
 
@@ -18,6 +18,7 @@
 - 个人仓库本地克隆（D:\App）：clash-speed-watch 与 mouse-copy-paste-windows 收录进 zoxide 种子；两者均与远程一致（clash-speed-watch 推送至 `8b1c918`，2026-11-05 rules 启用 innostar-direct + 团队归档入库；mouse-copy-paste-windows `f022f02`）；GH 其余仓库无本地克隆。
 - 工程收录：CloudMusic_R（网易云 orpheus 逆向分析工作区）整体入库 `projects/cloudmusic-r` 并已推送（`d95800a`）；cookies_copy.db、webdb_copy.dat（106 MiB 超 GitHub 100 MiB 限制）与 .venv 按仓库铁律/平台限制留在本地不入库，详见子树 .gitignore。
 - Git 推送排查（2026-10-22，已完成）：系统级安全组件按第二参数精确匹配拦截 `git push`（PS 原生注入 argv，Python/cmd/bash/node 取消），非 DSH/agentctl/Git 问题，Git 2.55 安装完整；全路径变通 `git -c alias.push= push …` 已实测并写入 git-delivery 技能；待用户终端验证是否同受影响、离线包（dist/，2026-11-06 重打钉 `f113920`，旧 `da09a49` 包留存）搬运内网；细节见[归档](handoff-20261022-153940-git-push-audit.md)。
+- DTS 收件箱自动收/固定取（2026-12-29，本会话）：innostar-file-send 新增 `scripts/dts-proto.ps1`/`dts-inbox-lib.ps1`/`dts-inbox.ps1`/`dts-take.ps1`/`dts-list.ps1`/`dts-watch.ps1`/`dts-setup.ps1` 与 `references/dts-inbox.md`；常驻监听（推送 WS 事件驱动 + 30 分钟兜底轮询，非管理员改走 Startup VBS 隐藏自启）已在线（PID 9936），首次基线 20 条已见；临时目录 `C:\Users\E0465\dts-inbox`、状态/日志 `dts-inbox-state.json` / `dts-inbox.log`；落盘 24h 未取自动删除；测试记录与未验证边界见 skill 文档；2026-12-30 新增单文件收件箱页面 `C:\Users\E0465\dts-inbox.html`（`dts-html-lib.ps1`/`dts-html.ps1`，检查/取件后自动重写、60 秒自动刷新，headless Chrome 渲染验证通过）；2026-12-30 新增本地 Web 控制台 `dts-server.ps1`（http://127.0.0.1:18790/：页面取件/传文件/立即检查/打开文件夹；纯 HTTP 发件 `dts-send-lib.ps1` 实测工单 15182/15184/15185/15186/15188，0 字节上传已修），登录自启加 `DTS-Inbox-Server.vbs`，监听兜底轮询 30 分钟→2 分钟（新收件不保证推送）。改动停工作树未提交。2026-12-30 发布准备：沙箱（QUAN）并入本行 DTS 套件与 serial-debug 本地定制（bringup 调试桥/发布、沉浸模式/宏录制/历史缓存/透明边框等本地改动及测试），清理 %SystemDrive% 残留，VERSION 0.1.8→0.1.9，待 commit + export。2026-12-31 按只读比对方案归并内网 v0.1.9 离线包进本机工作区：取 zip 新增 47 + 更新 15 个文件（serial-debug + innostar-file-send），保留本机 13 个差异文件（agentctl stack/交付定制/tdd/teach/dsh-fixes/notereplica；agent-console-inject 等），VERSION=0.1.9。
 - 阻塞：仍缺 AndeSight 5.3.1（走公司批准渠道）。
 - 下一步：按用户新需求推进；各环境 update 后刷新启用计数；CLI-Anything 待指定目标软件后实战（cli-hub 装现成 CLI 或生成器造 harness）。
 
