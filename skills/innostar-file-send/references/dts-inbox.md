@@ -94,6 +94,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $S\dts-inbox.ps1 -Ticket 151
   4. `POST <upload_link>?ret-json=1&parent_dir=/&relative_path=&uuid=..&filelist=..&resumable*..` 以 octet-stream 分块上传（1MB/块；头 Isp-Token / Content-Disposition / Content-Range / X-Custom-Relative-Path；0 字节文件 Content-Range 用 `bytes 0-0/1`）；
   5. `{op:'fin',repo_id,ticket_uuid,msg}`，msg 含 src_zone_id/dst_zone_id/files(='/上传名')/chain_id/zg_id/zg_node_id/zone_flag/src_type='local'/rcv_type=['user']/custom_list/custom_list_en（按流程 custom 字段生成，描述 formId=5）/designated_review=[]/recipient_user=[{node_id:'',zone_id:0,ou:[],group:[],users:<loginName 逗号分隔>,server:''}]。
 - 实测：纯 HTTP 发件工单 15182（手工链路）、15184/15185/15186/15188（库/页面 API 链路，含 安全桌面 12 区）；0 字节文件首次报 `HTTP 400 Invalid Content-Range restart`，按上改 Content-Range 后上传 200；页面 API 取件（`/api/take`）已由用户实际操作走通（11:07 把 5 个待取文件取到 Downloads）。
+- 发件门户（2026-12-31）：`dts-server.ps1` 新增 `-SendBaseUrl`，默认 `https://172.16.15.88`（发件走该门户会话，发完恢复收件会话；收件箱仍用 `dts-proto.ps1` 默认的 `https://172.16.31.88` 开发网）。本机 2026-12-31 到 31.88 不可达（VPN 未连）时报 `temptoken failed: HTTP 0`，切 15.88 后经控制台 `/api/send` 发往开发区验证通过（工单 15222、15223）；其他网络环境可用 `-SendBaseUrl` 覆盖。
 
 ## 状态清单（dts-inbox-state.json）
 

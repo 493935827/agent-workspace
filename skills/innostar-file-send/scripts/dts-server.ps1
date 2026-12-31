@@ -7,6 +7,7 @@ param(
     [string]$InboxDir = '',
     [string]$StatePath = '',
     [string]$LogPath = '',
+    [string]$SendBaseUrl = 'https://172.16.15.88',
     [string]$AppUrl = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -251,8 +252,22 @@ while ($listener.IsListening) {
                     while (($n = $inp.Read($buf, 0, $buf.Length)) -gt 0) { $fsOut.Write($buf, 0, $n); $total += $n }
                 } finally { $fsOut.Close() }
                 LogSrv ('传文件: ' + $fname + ' (' + $total + 'B) -> 保护区 ' + ($zones -join ',') + ' 接收人=' + $(if ($recipient) { $recipient } else { '(自己)' }))
-                Connect-Dts
-                $res = Send-DtsFileToZones -FilePath $tmp -Description $desc -ZoneIds $zones -Recipient $recipient -NoConnect
+                # 发件走独立门户会话（默认 15.88 文件收发；收件箱仍用 dts-proto 默认的 31.88），
+                # 发完恢复原会话，避免 /api/check 的收件会话被发件门户覆盖。
+                $savedDts = @{
+                    DtsBaseUrl = $script:DtsBaseUrl; IspToken = $script:IspToken; TempToken = $script:TempToken
+                    Csrf = $script:Csrf; SignRequired = $script:SignRequired; SignKey = $script:SignKey; Enkey = $script:Enkey
+                    LoginToken = $script:LoginToken; UserId = $script:UserId; LoginName = $script:LoginName
+                    CurrentZone = $script:CurrentZone; CurrentZoneId = $script:CurrentZoneId
+                    Cookies = $script:Cookies; DtsConnected = $script:DtsConnected
+                    DtsUser = $script:DtsUser; DtsPassword = $script:DtsPassword; DtsDomain = $script:DtsDomain
+                }
+                try {
+                    Connect-Dts -BaseUrl $SendBaseUrl
+                    $res = Send-DtsFileToZones -FilePath $tmp -Description $desc -ZoneIds $zones -Recipient $recipient -NoConnect
+                } finally {
+                    foreach ($k in $savedDts.Keys) { Set-Variable -Name $k -Value $savedDts[$k] -Scope Script -Force }
+                }
                 $tickets = @()
                 foreach ($t in @($res.Tickets)) { $tickets += @{ zoneId = [int]$t.zoneId; zoneName = (Get-ZoneName ([string]$t.zoneId)); ticketId = [string]$t.ticketId } }
                 $errs = @()

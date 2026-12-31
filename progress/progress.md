@@ -18,7 +18,7 @@
 - 个人仓库本地克隆（D:\App）：clash-speed-watch 与 mouse-copy-paste-windows 收录进 zoxide 种子；两者均与远程一致（clash-speed-watch 推送至 `8b1c918`，2026-11-05 rules 启用 innostar-direct + 团队归档入库；mouse-copy-paste-windows `f022f02`）；GH 其余仓库无本地克隆。
 - 工程收录：CloudMusic_R（网易云 orpheus 逆向分析工作区）整体入库 `projects/cloudmusic-r` 并已推送（`d95800a`）；cookies_copy.db、webdb_copy.dat（106 MiB 超 GitHub 100 MiB 限制）与 .venv 按仓库铁律/平台限制留在本地不入库，详见子树 .gitignore。
 - Git 推送排查（2026-10-22，已完成）：系统级安全组件按第二参数精确匹配拦截 `git push`（PS 原生注入 argv，Python/cmd/bash/node 取消），非 DSH/agentctl/Git 问题，Git 2.55 安装完整；全路径变通 `git -c alias.push= push …` 已实测并写入 git-delivery 技能；待用户终端验证是否同受影响、离线包（dist/，2026-11-06 重打钉 `f113920`，旧 `da09a49` 包留存）搬运内网；细节见[归档](handoff-20261022-153940-git-push-audit.md)。
-- DTS 收件箱与 v0.1.9 合并：innostar-file-send 的 dts-*.ps1 套件（自动收件/固定取件/本地 Web 控制台）随内网 v0.1.9 离线包归并进 `skills/innostar-file-send`（`cc77754`），本机尚未运行 dts-setup.ps1 启用监听；归并细节与保留本机文件清单见 [v0.1.9 离线包归并交接](handoff-20261231-131600-merge-v019-offline.md)。
+- DTS 收件箱与 v0.1.9 合并：innostar-file-send 的 dts-*.ps1 套件（自动收件/固定取件/本地 Web 控制台）随内网 v0.1.9 离线包归并进 `skills/innostar-file-send`（`cc77754`），本机尚未运行 dts-setup.ps1 启用监听；归并细节与保留本机文件清单见 [v0.1.9 离线包归并交接](handoff-20261231-131600-merge-v019-offline.md)。 2026-12-31 已启动本地 Web 控制台（PID 41192），发件默认改走 15.88（31.88 当前不可达），控制台 /api/send 工单 15222/15223 验证通过；改动未提交。
 - 阻塞：仍缺 AndeSight 5.3.1（走公司批准渠道）。
 - 下一步：v0.1.9 归并提交（9c40116/cc77754）推送 origin/master 并核对远端；按用户新需求推进；补装 AndeSight v532 与 die-bringup 后复跑 bringup 测试；CLI-Anything 待指定目标软件后实战。
 
