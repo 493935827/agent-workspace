@@ -236,7 +236,7 @@ $inject = @'
 					};
 					acFab.addEventListener("click", () => { if (acOverlay) { acOverlay.remove(); acOverlay = null; } else { acOpenOverlay(); } });
 					if (window.__agentConsoleEscHandler) window.removeEventListener("keydown", window.__agentConsoleEscHandler);
-					window.__agentConsoleEscHandler = (e) => { if (e.key === "Escape") { const ov = document.getElementById("agent-console-overlay"); if (ov) ov.remove(); } };
+					window.__agentConsoleEscHandler = (e) => { if (e.key === "Escape") { const ov = document.getElementById("agent-console-overlay"); if (ov) ov.remove(); acOverlay = null; } };
 					window.addEventListener("keydown", window.__agentConsoleEscHandler);
 				}
 				ctx.inject(["sidebarRight", "sidebarRightTabs"], (native) => {

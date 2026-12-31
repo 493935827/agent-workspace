@@ -55,6 +55,8 @@ def run_update(root: Path, cfg: EffectiveConfig, env: str, dry_run: bool = False
 
     if dry_run:
         print("[dry-run] would run: git pull --ff-only, then re-link skills and check deps")
+        from agentctl.stack.sync import sync_workspace_after_update
+        sync_workspace_after_update(root, env, dry_run=True)
         return 0
 
     old = gitops.current_commit(root)
@@ -84,6 +86,12 @@ def run_update(root: Path, cfg: EffectiveConfig, env: str, dry_run: bool = False
     lm = LinkManager.from_config(root, cfg)
     for line in lm.apply(lm.plan(cfg.enabled_skills)):
         print(line)
+
+    # Converge to the shared stack sync engine (manifest/plan/apply).
+    from agentctl.stack.sync import sync_workspace_after_update
+    rc_stack = sync_workspace_after_update(root, env)
+    if rc_stack != 0:
+        return rc_stack
 
     print("Done. Run 'agentctl doctor' for a full check.")
     return 0

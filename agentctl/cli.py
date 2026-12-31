@@ -14,6 +14,8 @@ from agentctl import gitops, workspace
 from agentctl.bootstrap import run_bootstrap
 from agentctl.doctor import print_checks, run_checks
 from agentctl.links import LinkError, LinkManager
+from agentctl.stack import commands as stack_commands
+from agentctl.stack.manifest import StackError
 from agentctl.update import run_update
 from agentctl.discovery import commands as discovery
 
@@ -25,6 +27,7 @@ ERRORS = (
     bundle_mod.BundleError,
     LinkError,
     appconfig_mod.AppConfigError,
+    StackError,
 )
 
 
@@ -169,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     ade.add_argument("--dry-run", action="store_true", help="只显示部署计划，不改动文件")
 
     discovery.add_parsers(sub)
+    stack_commands.register(sub)
     return p
 
 
@@ -351,6 +355,7 @@ HANDLERS = {
     "import": cmd_import,
     "restore": cmd_restore,
     "appconfig": cmd_appconfig,
+    "machine": stack_commands.run,
     **{name: discovery.run for name in discovery.COMMANDS},
 }
 

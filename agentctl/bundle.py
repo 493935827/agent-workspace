@@ -570,6 +570,20 @@ def import_bundle(root: Path, bundle_path: str | Path, environment: str | None =
                   dry_run: bool = False, force: bool = False) -> int:
     bundle_path = Path(bundle_path).expanduser()
     manifest = read_manifest_and_verify(bundle_path)
+    if manifest.get("schema_version") == 2:
+        # v2 machine bundle: converge to the shared stack sync engine (D1)
+        from agentctl.stack.plan import Context
+        from agentctl.stack.sync import import_offline
+        env_for_ctx = environment
+        if env_for_ctx is None:
+            try:
+                env_for_ctx, _ = env_mod.resolve(root)
+            except env_mod.EnvError:
+                env_for_ctx = None
+        ctx = Context.from_workspace(root, env=env_for_ctx, offline=True,
+                                     bundle_path=bundle_path, dry_run=dry_run,
+                                     force=force, allow_real_home=True)
+        return int(import_offline(bundle_path, ctx).exit_code)
     bver = str(manifest.get("version") or "?")
     cur = workspace.read_version(root) if (root / "VERSION").is_file() else "0.0.0"
 
@@ -627,6 +641,13 @@ def import_bundle(root: Path, bundle_path: str | Path, environment: str | None =
         actions = lm.plan(cfg.enabled_skills)
         for line in lm.apply(actions):
             print(line)
+
+        # Converge to the shared stack sync engine for workspace assets.
+        from agentctl.stack.sync import sync_workspace_after_update
+        rc_stack = sync_workspace_after_update(root, env_now)
+        if rc_stack != 0:
+            raise BundleError(
+                f"stack sync failed after import (exit {rc_stack})")
 
         print()
         print("Running doctor ...")
